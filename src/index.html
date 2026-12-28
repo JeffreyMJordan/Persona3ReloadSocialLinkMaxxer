@@ -58,7 +58,7 @@
               asks</label
             >
             <label
-              >Afternoons to keep free, such as Linked Episodes
+              >Afternoons to keep free for anything else
               <input id="reserved" type="text" placeholder="5/12, 8/18" autocomplete="off"
             /></label>
             <label
@@ -69,6 +69,14 @@
                 <option value="60000">1 minute</option>
               </select></label
             >
+          </fieldset>
+          <fieldset class="episodes">
+            <legend>Linked Episodes to fit in</legend>
+            <p>
+              Optional scenes with party members. Tick the ones you want and the plan works around them. Links
+              still come first.
+            </p>
+            <div id="episodes"></div>
           </fieldset>
           <div class="go">
             <button type="submit" id="run">Make my plan</button

@@ -1,4 +1,5 @@
 // Reads a Persona 3 Reload save. Never writes one.
+import type { EpisodeId } from './episodes.ts';
 import type { LinkId } from './rules.ts';
 
 const KEY = new TextEncoder().encode('ae5zeitaix1joowooNgie3fahP5Ohph');
@@ -20,6 +21,9 @@ export interface SaveInfo {
   /** How many times the dorm's shared PC has been used, and software bought but not used yet. */
   pcUses: number;
   unusedSoftware: string[];
+  /** Linked Episodes seen per character, and characters whose chain the game has closed. */
+  episodes: Record<EpisodeId, number>;
+  closedEpisodes: EpisodeId[];
 }
 
 export class SaveError extends Error {}
@@ -73,7 +77,17 @@ const EVENT_FLAGS = 4;
 const COMMUNITY_FLAGS = 103;
 const FIELD_FLAGS = 202;
 // Counters sit in a block of their own, one word each.
-const PC_USED_COUNTER = 422 + 182; // CNT_PC_USED
+const COUNTERS = 422;
+const PC_USED = 182; // CNT_PC_USED
+/** [progress counter, field flag for a chain that can't continue]: CNT_HUKABORI_* and FLD_*_LOCK. */
+const EPISODE_PROGRESS: Record<EpisodeId, [number, number]> = {
+  junpei: [133, 207],
+  akihiko: [134, 208],
+  koromaru: [135, 209],
+  ken: [136, 210],
+  shinjiro: [137, 211],
+  ryoji: [168, 206],
+};
 /**
  * No flag has been found that says which programs were used. Software leaves the bag when it runs,
  * so a copy still in the bag is unused. These are positions in the one-byte-per-item bag.
@@ -162,6 +176,11 @@ export function readSave(raw: Uint8Array): SaveInfo {
   if (flag(FIELD_FLAGS, FLAG.bigEaterWon)) done.push('bigeater');
   const quantity = (item: number) => (w(ITEM_BAG + (item >>> 2)) >>> ((item & 3) * 8)) & 0xff;
   const unusedSoftware = Object.keys(SOFTWARE_ITEMS).filter((id) => quantity(SOFTWARE_ITEMS[id]) > 0);
+  const chains = Object.entries(EPISODE_PROGRESS) as [EpisodeId, [number, number]][];
+  const episodes = Object.fromEntries(
+    chains.map(([id, [counter]]) => [id, Math.min(5, w(COUNTERS + counter))]),
+  ) as SaveInfo['episodes'];
+  const closedEpisodes = chains.filter(([, [, lock]]) => flag(FIELD_FLAGS, lock)).map(([id]) => id);
   const stats = { academics: w(WORD.academics), charm: w(WORD.charm), courage: w(WORD.courage) };
 
   // The array is unlabelled, so refuse numbers the game could never produce.
@@ -190,7 +209,9 @@ export function readSave(raw: Uint8Array): SaveInfo {
     setups,
     examBonus: flag(EVENT_FLAGS, FLAG.examTop) ? 1.51 : flag(EVENT_FLAGS, FLAG.examGood) ? 1.21 : 1,
     done,
-    pcUses: w(PC_USED_COUNTER),
+    pcUses: w(COUNTERS + PC_USED),
     unusedSoftware,
+    episodes,
+    closedEpisodes,
   };
 }

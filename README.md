@@ -21,6 +21,7 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 |---|---|
 | `src/save.ts` | Decrypts the save and reads date, yen, stats and links |
 | `src/rules.ts`, `src/points.ts` | Calendar, availability, unlock steps, activities, point thresholds |
+| `src/episodes.ts` | Linked Episode windows and effects |
 | `src/answers.ts` | Best choices for link scenes, class questions and exams |
 | `src/engine.ts` | Plays the calendar forward and searches for a better route |
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
@@ -37,11 +38,15 @@ A complete route is a real route under these rules. A failed search is not proof
 - `day.answers` or `evening.answers` on a rank-up: one list per question. Any entry in a question's list is equally good.
   `option` counts from the top, and `why` marks choices that matter for something other than points.
 
+Ticked Linked Episodes appear as `kind: "episode"`, or in `freeEpisodes` when they don't use up a time slot.
+
 Questions where every option is equal are left out. An empty list means anything works.
 
 ## What it doesn't know
 
-- Linked Episodes and dorm hangouts are not scheduled. Reserve afternoons for the ones you want. Evening ones (Akihiko, Ken) can't be reserved yet.
+- Dorm hangouts are not scheduled. Reserve afternoons for anything else you want to keep free.
+- Junpei's optional white flowers scene and Takaya's scenes are left out. They give no reward.
+- Linked Episode progress is read from the save's own counters, but hasn't been tested on a save with an episode in it.
 - Tartarus income varies, so costs are shown but not limited after the first Tartarus night.
 - Matching Personas are requested but not checked against your stock or level.
 - Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.

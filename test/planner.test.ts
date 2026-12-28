@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { run, search, defaultWeights, type Start } from '../src/engine.ts';
+import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
 import { LINK_ANSWERS } from '../src/answers.ts';
 import {
   ACTIVITIES,
@@ -174,4 +175,47 @@ test('listed answers add up to the points the solver counts on', () => {
         answerPoints(id as LinkId, Number(rank), 1),
         `${id} ${rank}`,
       );
+});
+
+test('ticked Linked Episodes run in order, inside their windows, alongside every link', () => {
+  const episodes = EPISODES.map((c) => c.id);
+  const { result } = search(fresh, { tartarusPerMoon: 2, personas: true, episodes }, 4000);
+  assert.equal(result.missing, 0);
+  assert.equal(result.missingEpisodes, 0);
+  const seen: Record<string, number> = {};
+  for (const d of result.days) {
+    const day = DAYS.find((x) => x.date === d.date)!;
+    const today = [
+      ...[d.day, d.evening].flatMap((a) =>
+        a?.kind === 'episode' ? [{ ...a, slot: a === d.day ? 'day' : 'evening' }] : [],
+      ),
+      ...(d.freeEpisodes ?? []).map((e) => ({ ...e, slot: 'free' })),
+    ];
+    for (const e of today) {
+      const episode = CHAIN[e.who].episodes[e.number - 1];
+      assert.equal(e.number, (seen[e.who] ?? 0) + 1, `${d.date} ${e.who}`);
+      assert.ok(episodeOpen(episode, d.date, day.weekday), `${d.date} ${e.who} ${e.number}`);
+      assert.equal(e.slot, episode.free ? 'free' : CHAIN[e.who].slot);
+      seen[e.who] = e.number;
+    }
+  }
+  assert.deepEqual(seen, Object.fromEntries(episodes.map((id) => [id, 5])));
+});
+test('episodes are left alone unless asked for, and saved progress is respected', () => {
+  const opt = { tartarusPerMoon: 1, personas: true };
+  const none = run(fresh, opt, defaultWeights(), true);
+  assert.ok(
+    none.days.every((d) => d.day?.kind !== 'episode' && d.evening?.kind !== 'episode' && !d.freeEpisodes),
+  );
+  const some = run(
+    { ...fresh, episodes: { junpei: 1 } },
+    { ...opt, episodes: ['junpei'] },
+    defaultWeights(),
+    true,
+  );
+  const first = some.days.find((d) => d.day?.kind === 'episode')!;
+  assert.ok(first.date >= '2009-08-09' && first.day?.kind === 'episode' && first.day.number === 2);
+  const s = readSave(fakeSave({ [422 + 133]: 2, [202 + (208 >>> 5)]: 1 << (208 & 31) }));
+  assert.equal(s.episodes.junpei, 2);
+  assert.deepEqual(s.closedEpisodes, ['akihiko']);
 });

@@ -372,3 +372,46 @@ footer p {
   display: block;
   color: var(--soft);
 }
+
+/* Linked Episode picker */
+.episodes {
+  grid-column: 1 / -1;
+}
+.episodes p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+#episodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.4rem 2rem;
+}
+.episode {
+  border-top: 1px solid var(--line);
+  padding: 0.6rem 0;
+}
+.episode small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.86rem;
+}
+.episode .problem {
+  color: var(--bad);
+}
+.episode details {
+  border: 0;
+  margin-left: 1.45rem;
+  font-size: 0.9rem;
+}
+.episode summary {
+  padding: 0.25rem 0;
+  font-weight: 500;
+  color: var(--accent);
+}
+.episode ol {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+}

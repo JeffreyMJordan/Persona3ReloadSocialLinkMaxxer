@@ -4,6 +4,7 @@
 // different priorities and keeps the best. Short names used throughout:
 //   s = current game state, d = the day being played, i = that day's index, w = priority weights.
 import { CLASS_ANSWERS, LINK_ANSWERS } from './answers.ts';
+import { CHAIN, EPISODES, episodeOpen, type EpisodeId } from './episodes.ts';
 import {
   ACTIVITIES,
   DAYS,
@@ -33,11 +34,13 @@ export interface Start {
   setups?: Partial<Record<LinkId, number>>; // introduction steps already done
   done?: string[]; // one-time or prerequisite activities already done
   examBonus?: 1 | 1.21 | 1.51;
+  episodes?: Partial<Record<EpisodeId, number>>; // Linked Episodes already seen
 }
 export interface Options {
   tartarusPerMoon: number;
   personas: boolean; // the player will carry matching Personas when asked
   reserved?: string[]; // daytime dates to leave free
+  episodes?: EpisodeId[]; // Linked Episode chains to fit in
 }
 
 export interface Answer {
@@ -51,6 +54,7 @@ export type Action =
   | { kind: 'rank'; link: LinkId; to: number; persona: boolean; answers?: Answer[][] }
   | { kind: 'boost'; link: LinkId; persona: boolean; where: 'shrine' | 'club' }
   | { kind: 'activity'; id: string; yen: number }
+  | { kind: 'episode'; who: EpisodeId; number: number; effect: string; note?: string }
   | { kind: 'tartarus' }
   | { kind: 'free' }
   | { kind: 'reserved' }
@@ -62,6 +66,8 @@ export interface PlanDay {
   /** The day's teacher question or exam. */
   classAnswer?: Answer;
   setups: { link: LinkId; text: string; when: 'day' | 'evening' }[];
+  /** Linked Episodes that don't use up a time slot. */
+  freeEpisodes?: { who: EpisodeId; number: number; effect: string; note?: string }[];
   day?: Action;
   evening?: Action;
   stats: Record<Stat, number>;
@@ -71,6 +77,9 @@ export interface Result {
   ranks: Record<string, number>;
   finished: Record<string, string>;
   missing: number;
+  /** Episodes seen by the end, for the chains that were asked for. */
+  episodes: Partial<Record<EpisodeId, number>>;
+  missingEpisodes: number;
   spareDays: number;
   yen: number;
   stats: Record<Stat, number>;
@@ -177,6 +186,22 @@ const tartarusLeft = DAYS.map((_, i) => {
   return n;
 });
 
+/** episodeLeft[who][n][i] = days from i on which episode n could still be seen. */
+const episodeLeft = Object.fromEntries(
+  EPISODES.map((c) => [
+    c.id,
+    c.episodes.map((e) => {
+      const a = new Array(N + 1).fill(0);
+      for (let i = N - 1; i >= 0; i--) {
+        const d = DAYS[i];
+        const blocked = c.slot === 'day' ? !!d.dayBlocked : d.eveningBlocked;
+        a[i] = a[i + 1] + (!blocked && !e.free && episodeOpen(e, d.date, d.weekday) ? 1 : 0);
+      }
+      return a;
+    }),
+  ]),
+) as Record<EpisodeId, number[][]>;
+
 const GOALS: { key: string; stat: Stat; tier: number; by: number; unless: (s: State) => boolean }[] = [
   { key: 'g-charm2', stat: 'charm', tier: 2, by: INDEX['2009-05-06'], unless: (s) => s.rank.moon >= 10 },
   {
@@ -251,6 +276,7 @@ export const WEIGHT_KEYS = [
   'evestat',
   'tartarus',
   'thrift',
+  'episode',
 ];
 export const defaultWeights = (): Weights => ({
   ...Object.fromEntries(WEIGHT_KEYS.map((k) => [k, 1])),
@@ -287,6 +313,38 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   const history: Record<string, number> = {};
   const reserved = new Set(opt.reserved);
   let slack = 0;
+  const seen: Partial<Record<EpisodeId, number>> = {};
+  for (const id of opt.episodes ?? []) seen[id] = start.episodes?.[id] ?? 0;
+  let skippedClimbs = 0;
+
+  /** The most pressing Linked Episode for this slot. A score of Infinity means now or never. */
+  const pickEpisode = (d: Day, i: number, slot: 'day' | 'evening') => {
+    let who: EpisodeId | undefined,
+      top = 0;
+    for (const id of opt.episodes ?? []) {
+      const c = CHAIN[id];
+      const n = seen[id]!;
+      const e = c.episodes[n];
+      if (!e || e.free || c.slot !== slot || !episodeOpen(e, d.date, d.weekday)) continue;
+      // Later episodes need days of their own, so look down the chain for the tightest one.
+      let spare = Infinity;
+      for (let k = n; k < c.episodes.length; k++)
+        if (!c.episodes[k].free) spare = Math.min(spare, episodeLeft[id][k][i] - (k - n + 1));
+      const v = spare <= 0 ? Infinity : (2 * w.episode) / spare;
+      if (v > top) {
+        top = v;
+        who = id;
+      }
+    }
+    return { who, top };
+  };
+  const watch = (id: EpisodeId): Action => {
+    const number = seen[id]! + 1;
+    const e = CHAIN[id].episodes[number - 1];
+    if (e.gain) gain(s, e.gain);
+    seen[id] = number;
+    return { kind: 'episode', who: id, number, effect: e.effect, ...(e.note && { note: e.note }) };
+  };
 
   const urgency = (id: LinkId, i: number): number => {
     const left = Math.max(1, openLeft[id][i]);
@@ -307,6 +365,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     if (today && start.next === 'tomorrow') continue;
     if (nextMoon[i] !== moon) {
       moon = nextMoon[i];
+      if (i > first) skippedClimbs += quota;
       quota = opt.tartarusPerMoon;
     }
     const out: PlanDay = { date: d.date, auto: [], setups: [], stats: s.stats };
@@ -382,6 +441,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
               best = l.id;
             }
           }
+          const episode = pickEpisode(d, i, 'day');
           const need = demand(s, i, w);
           for (const a of ACTIVITIES) {
             if (a.eveningOnly) continue;
@@ -393,7 +453,8 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
               bestAct = a;
             }
           }
-          if (bestAct) {
+          if (episode.who && episode.top > top) out.day = watch(episode.who);
+          else if (bestAct) {
             gain(s, bestAct.gain);
             pay(bestAct.yen);
             s.done.add(bestAct.id);
@@ -411,6 +472,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     if (d.eveningBlocked) out.evening = { kind: 'story', text: d.dayBlocked ?? 'Story' };
     else {
       setups('evening');
+      const episode = pickEpisode(d, i, 'evening');
       const mustClimb = quota > 0 && d.tartarus && tartarusLeft[i] <= quota;
       let best: LinkId | undefined,
         bestAct: Activity | undefined,
@@ -437,8 +499,10 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
           }
         }
       }
+      const watchNow = episode.who && (episode.top === Infinity || (!mustClimb && episode.top > top));
       const climb = mustClimb || (quota > 0 && d.tartarus && (top === 0 || top < w.tartarus * 0.1));
-      if (climb) {
+      if (watchNow) out.evening = watch(episode.who!);
+      else if (climb) {
         quota--;
         funded = true;
         out.evening = { kind: 'tartarus' };
@@ -450,6 +514,17 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       } else if (best) out.evening = act(best, true);
       else out.evening = { kind: 'free' };
     }
+    for (const id of opt.episodes ?? []) {
+      const c = CHAIN[id];
+      const e = c.episodes[seen[id]!];
+      // Shinjiro's last one needs an ordinary evening at the dorm. The rest come with the story.
+      if (!e?.free || !episodeOpen(e, d.date, d.weekday) || (e.from !== e.to && d.eveningBlocked)) continue;
+      const seenNow = watch(id);
+      if (record && seenNow.kind === 'episode') {
+        const { kind: _, ...details } = seenNow;
+        (out.freeEpisodes ??= []).push(details);
+      }
+    }
     history[d.date] = s.stats.academics;
     if (record) {
       out.stats = { ...s.stats };
@@ -460,8 +535,29 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   let missing = 0;
   for (const l of LINKS) missing += 10 - s.rank[l.id];
   const untouched = LINKS.filter((l) => s.rank[l.id] < 10).length;
-  const score = -missing * 100 - untouched * 20 + slack * 4 + spareDays * 0.5 - spent / 8000;
-  return { days, ranks: s.rank, finished, missing, spareDays, yen: spent, stats: s.stats, score };
+  let missingEpisodes = 0;
+  for (const id of opt.episodes ?? []) missingEpisodes += CHAIN[id].episodes.length - seen[id]!;
+  // Links come first: one lost rank always costs more than one lost episode.
+  const score =
+    -missingEpisodes * 60 -
+    skippedClimbs * 30 -
+    missing * 100 -
+    untouched * 20 +
+    slack * 4 +
+    spareDays * 0.5 -
+    spent / 8000;
+  return {
+    days,
+    ranks: s.rank,
+    finished,
+    missing,
+    episodes: seen,
+    missingEpisodes,
+    spareDays,
+    yen: spent,
+    stats: s.stats,
+    score,
+  };
 }
 
 /** Adds what to say to a finished plan. For links: one list per question, any entry in it is fine. */

@@ -1,4 +1,5 @@
 import { activityById, type Action, type Options, type PlanDay, type Result, type Start } from './engine.ts';
+import { CHAIN, EPISODES, type EpisodeChain, type EpisodeId } from './episodes.ts';
 import {
   ACTIVITIES,
   END,
@@ -95,6 +96,7 @@ function show(s: SaveInfo) {
     );
 
   listSoftware(save);
+  listEpisodes(save);
 
   // Night is the free evening slot. Midnight and Shadow come after it.
   const z = save.timeOfDay;
@@ -125,6 +127,56 @@ function listSoftware(s: SaveInfo) {
     box.append(label);
   }
 }
+
+/** Why a chain can't be finished from this save, if it can't. */
+function episodeProblem(c: EpisodeChain, s: SaveInfo): string | undefined {
+  const next = c.episodes[s.episodes[c.id]];
+  if (!next) return 'All five seen';
+  if (s.closedEpisodes.includes(c.id)) return 'Closed: an earlier episode was missed';
+  if (next.to < s.date) return `Missed: episode ${s.episodes[c.id] + 1} ended ${short(next.to)}`;
+  return undefined;
+}
+
+function listEpisodes(s: SaveInfo) {
+  const box = $('episodes');
+  const ticked = new Set(episodesWanted());
+  box.replaceChildren();
+  for (const c of EPISODES) {
+    const problem = episodeProblem(c, s);
+    const seen = s.episodes[c.id];
+    const row = el('div', '', 'episode');
+    const label = el('label', '', 'check');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.value = c.id;
+    tick.disabled = !!problem;
+    tick.checked = !problem && ticked.has(c.id);
+    const about = el('span');
+    about.append(
+      el('strong', c.name),
+      el('small', `${c.slot === 'day' ? 'Afternoons' : 'Evenings'}. Reward for all five: ${c.unlocks}`),
+    );
+    if (problem || seen) about.append(el('small', problem ?? `${seen} of 5 seen`, problem ? 'problem' : ''));
+    label.append(tick, about);
+    const more = document.createElement('details');
+    more.append(el('summary', 'Dates and effects'));
+    const list = el('ol');
+    c.episodes.forEach((e, i) => {
+      const dates = e.from === e.to ? short(e.from) : `${short(e.from)} to ${short(e.to)}`;
+      const item = el('li', `${dates}: ${e.effect}`, i < seen ? 'muted' : '');
+      if (e.note) item.append(el('small', e.note[0].toUpperCase() + e.note.slice(1)));
+      if (e.free) item.append(el('small', "Doesn't use up a time slot"));
+      list.append(item);
+    });
+    more.append(list, el('small', c.place));
+    row.append(label, more);
+    box.append(row);
+  }
+}
+const episodesWanted = () =>
+  [...document.querySelectorAll<HTMLInputElement>('#episodes input:checked')].map(
+    (x) => x.value as EpisodeId,
+  );
 
 function parseReserved(text: string): string[] {
   return text
@@ -161,11 +213,13 @@ function solve(ev: Event) {
     setups: save.setups,
     done: [...save.done, ...used],
     examBonus: save.examBonus,
+    episodes: save.episodes,
   };
   const opt: Options = {
     tartarusPerMoon: Number($<HTMLSelectElement>('tartarus').value),
     personas: $<HTMLInputElement>('personas').checked,
     reserved,
+    episodes: episodesWanted(),
   };
   const btn = $<HTMLButtonElement>('run');
   const bar = $<HTMLProgressElement>('progress');
@@ -188,7 +242,9 @@ function solve(ev: Event) {
       bar.value = m.progress;
       status.textContent = m.missing
         ? `Best so far misses ${m.missing} ranks`
-        : 'Found a full route, making it safer';
+        : m.missingEpisodes
+          ? `Links all fit, ${m.missingEpisodes} episodes don't yet`
+          : 'Found a full route, making it safer';
     } else if (m.type === 'error') finish(m.message);
     else {
       plan = m.result;
@@ -227,6 +283,11 @@ function describe(a: Action | undefined): { title: string; note: string; persona
         ].join(', '),
       };
     }
+    case 'episode':
+      return {
+        title: `${CHAIN[a.who].name}, Linked Episode ${a.number}`,
+        note: a.note ? `${a.effect} (${a.note})` : a.effect,
+      };
     case 'tartarus':
       return { title: 'Tartarus', note: 'Climb and earn yen' };
     case 'reserved':
@@ -263,7 +324,14 @@ const classLine = (d: PlanDay) =>
   d.classAnswer
     ? [`${d.auto.some((x) => x.startsWith('Answer')) ? 'Class' : 'Exam'} answer: “${d.classAnswer.text}”`]
     : [];
-const extras = (d: PlanDay) => [...d.auto, ...classLine(d), ...d.setups.map((s) => `Also: ${s.text}`)];
+const extras = (d: PlanDay) => [
+  ...d.auto,
+  ...classLine(d),
+  ...d.setups.map((s) => `Also: ${s.text}`),
+  ...(d.freeEpisodes ?? []).map(
+    (e) => `${CHAIN[e.who].name}, Linked Episode ${e.number}: ${e.effect}${e.note ? ` (${e.note})` : ''}`,
+  ),
+];
 
 function render(r: Result, opt: Options) {
   $('plan').hidden = false;
@@ -287,6 +355,17 @@ function render(r: Result, opt: Options) {
         : `${early} afternoon${early === 1 ? '' : 's'} left over before December 19, and ${r.spareDays - early} after, in this route${opt.personas ? '' : ', without ever needing a matching Persona'}.`,
     ),
   );
+  if (opt.episodes?.length) {
+    const lost = opt.episodes.filter((id) => r.episodes[id]! < 5);
+    v.append(
+      el(
+        'p',
+        lost.length
+          ? `Linked Episodes that don't fit: ${lost.map((id) => `${CHAIN[id].name} (stops after ${r.episodes[id]})`).join(', ')}. Try a longer search or untick one.`
+          : `Every Linked Episode you ticked fits: ${opt.episodes.map((id) => CHAIN[id].name).join(', ')}.`,
+      ),
+    );
+  }
   v.append(
     el(
       'p',
@@ -394,13 +473,15 @@ $('blank').addEventListener('click', () => {
     done: [],
     pcUses: 0,
     unusedSoftware: [],
+    episodes: { junpei: 0, akihiko: 0, koromaru: 0, ken: 0, shinjiro: 0, ryoji: 0 },
+    closedEpisodes: [],
   });
 });
 $('json').addEventListener('click', () => {
   if (!plan) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 2, ...plan }, null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify({ version: 3, ...plan }, null, 2)], { type: 'application/json' }),
   );
   a.download = 'p3r-plan.json';
   a.click();

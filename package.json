@@ -12,9 +12,9 @@
     "test": "node --test --experimental-strip-types test/*.test.ts"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
-    "typescript": "^5.9.0",
     "@types/node": "^22.0.0",
-    "prettier": "^3.0.0"
+    "esbuild": "^0.25.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.9.3"
   }
 }
