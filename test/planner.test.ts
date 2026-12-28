@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { run, search, defaultWeights, type Start } from '../src/engine.ts';
+import { LINK_ANSWERS } from '../src/answers.ts';
+import {
+  ACTIVITIES,
+  DAYS,
+  LINKS,
+  RULE,
+  answerPoints,
+  pointsNeeded,
+  tier,
+  type LinkId,
+} from '../src/rules.ts';
+import { decrypt, readSave, SaveError } from '../src/save.ts';
+
+const fresh: Start = {
+  date: '2009-04-21',
+  next: 'day',
+  yen: 5000,
+  stats: { academics: 0, charm: 0, courage: 0 },
+  links: {},
+};
+
+// A made-up save, built field by field, so no real save has to live in the repository.
+function fakeSave(words: Record<number, number>): Uint8Array {
+  const out: number[] = [...Buffer.from('GVAS')];
+  const str = (s: string) => {
+    u32(s.length + 1);
+    out.push(...Buffer.from(s), 0);
+  };
+  const u32 = (n: number) => out.push(n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255);
+  const prop = (name: string, type: string, index: number, value: number) => {
+    str(name);
+    str(type);
+    u32(4);
+    u32(index);
+    out.push(0);
+    u32(value);
+  };
+  prop('Month', 'IntProperty', 0, 6);
+  prop('Day', 'IntProperty', 0, 9);
+  str('ECldTimeZone::Night');
+  prop('PlayerLevel', 'UInt32Property', 0, 17);
+  prop('PlayTime', 'UInt32Property', 0, 3000);
+  for (const [i, v] of Object.entries(words)) prop('SaveDataArea', 'UInt32Property', Number(i), v);
+  while (out.length < 1100) out.push(0);
+  return Uint8Array.from(out);
+}
+const KEY = Buffer.from('ae5zeitaix1joowooNgie3fahP5Ohph');
+const encrypt = (b: Uint8Array) =>
+  b.map((v, i) => (((v >> 4) & 3) | ((v & 3) << 4) | (v & 0xcc)) ^ KEY[i % KEY.length]);
+
+test('reads plain and encrypted saves the same way', () => {
+  const plain = fakeSave({ 5306: (10 << 16) | 2, 5356: 41, 5358: 16, 5360: 30, 7261: 12345 });
+  const a = readSave(plain);
+  assert.equal(a.date, '2009-06-09');
+  assert.equal(a.playerLevel, 17);
+  assert.equal(a.playSeconds, 100);
+  assert.equal(a.timeOfDay, 'Night');
+  assert.deepEqual(a.links.magician, { rank: 2, points: 10 });
+  assert.deepEqual(a.stats, { academics: 41, charm: 16, courage: 30 });
+  assert.equal(a.yen, 12345);
+  assert.deepEqual(readSave(encrypt(plain)), a);
+});
+test('reads introduction progress and exam results from the flags', () => {
+  const community = (id: number) => ({ word: 103 + (id >>> 5), bit: 1 << (id & 31) });
+  const [one, two] = [community(513), community(514)];
+  assert.equal(one.word, two.word);
+  const s = readSave(
+    fakeSave({
+      [one.word]: one.bit | two.bit,
+      [4 + (50 >>> 5)]: 1 << (50 & 31),
+      [202 + (434 >>> 5)]: 1 << (434 & 31),
+    }),
+  );
+  assert.equal(s.setups.justice, 2);
+  assert.equal(s.setups.moon, 0);
+  assert.equal(s.examBonus, 1.51);
+  assert.deepEqual(s.done, ['wakatsu']);
+});
+test('counts dorm PC sessions and spots software still in the bag', () => {
+  // Virtual Diet is item 0xf5f, one byte per item, four to a word.
+  const s = readSave(fakeSave({ [422 + 182]: 2, [5372 + (0xf5f >>> 2)]: 1 << 24 }));
+  assert.equal(s.pcUses, 2);
+  assert.deepEqual(s.unusedSoftware, ['diet']);
+});
+test('rejects files that are not saves', () => {
+  assert.throws(() => decrypt(new Uint8Array(4096)), SaveError);
+  assert.throws(() => readSave(new Uint8Array(3)), SaveError);
+  assert.throws(() => readSave(fakeSave({ 5306: 99 })), SaveError);
+});
+
+test('every step of a plan is legal when checked separately', () => {
+  const { result } = search(fresh, { tartarusPerMoon: 2, personas: true, reserved: ['2009-05-12'] }, 1500);
+  const rank: Record<string, number> = Object.fromEntries(LINKS.map((l) => [l.id, 0]));
+  let stats = { ...fresh.stats };
+  const done = new Set<string>();
+  let nights = 0;
+  for (const p of result.days) {
+    const d = DAYS.find((x) => x.date === p.date)!;
+    if (p.date === '2009-04-22') rank.magician = 1;
+    if (p.date === '2009-05-12') assert.equal(p.day?.kind, 'reserved');
+    for (const [when, a] of [
+      ['day', p.day],
+      ['evening', p.evening],
+    ] as const) {
+      if (!a) continue;
+      if (when === 'day' ? d.dayBlocked : d.eveningBlocked) assert.equal(a.kind, 'story', p.date);
+      if (a.kind === 'rank') {
+        const l = RULE[a.link];
+        assert.ok(l.weekdays.includes(d.weekday) || l.extraDates?.includes(p.date), `${p.date} ${a.link}`);
+        assert.ok(p.date >= l.from);
+        assert.equal(l.slot, when);
+        assert.equal(a.to, rank[a.link] + 1);
+        if (l.stat) assert.ok(tier(l.stat[0], p.stats[l.stat[0]]) >= l.stat[1], `${p.date} ${a.link} stat`);
+        if (l.link) assert.ok(rank[l.link[0]] >= l.link[1], `${p.date} ${a.link} needs ${l.link}`);
+        rank[a.link]++;
+      }
+      if (a.kind === 'boost')
+        assert.ok(rank[a.link] > 0 && rank[a.link] < 10 && pointsNeeded(a.link, rank[a.link]) > 0);
+      if (a.kind === 'activity') {
+        const x = ACTIVITIES.find((y) => y.id === a.id)!;
+        assert.ok(!x.weekdays || x.weekdays.includes(d.weekday));
+        assert.ok(!x.dates || x.dates.includes(p.date));
+        if (x.once) assert.ok(!done.has(x.id));
+        if (x.after) assert.ok(done.has(x.after));
+        if (when === 'day') assert.ok(!x.eveningOnly);
+        done.add(x.id);
+      }
+      if (a.kind === 'tartarus') {
+        assert.ok(d.tartarus);
+        nights++;
+      }
+    }
+    for (const k of ['academics', 'charm', 'courage'] as const) assert.ok(p.stats[k] >= stats[k]);
+    stats = p.stats;
+  }
+  assert.deepEqual(rank, result.ranks);
+  assert.ok(nights >= 16);
+  assert.equal(result.missing, 0);
+});
+test('never spends yen it does not have before the first Tartarus night', () => {
+  const r = run({ ...fresh, yen: 700 }, { tartarusPerMoon: 1, personas: true }, defaultWeights(), true);
+  let spent = 0;
+  for (const p of r.days) {
+    if (p.evening?.kind === 'tartarus') break;
+    for (const a of [p.day, p.evening]) if (a?.kind === 'activity') spent += a.yen;
+  }
+  assert.ok(spent <= 700);
+});
+test('late starts are reported as incomplete, not as success', () => {
+  const r = search({ ...fresh, date: '2009-11-01' }, { tartarusPerMoon: 1, personas: true }, 300).result;
+  assert.ok(r.missing > 0);
+});
+
+test('finished plans say what to answer', () => {
+  const { result } = search(fresh, { tartarusPerMoon: 2, personas: true }, 300);
+  const day = (date: string) => result.days.find((d) => d.date === date)!;
+  assert.deepEqual(day('2009-04-27').classAnswer, { option: 1, text: 'A' });
+  assert.equal(day('2009-05-22').classAnswer?.text, 'Jomon');
+  for (const d of result.days)
+    for (const a of [d.day, d.evening]) if (a?.kind === 'rank') assert.ok(Array.isArray(a.answers), d.date);
+  const kazushi = result.days
+    .map((d) => d.day)
+    .find((a) => a?.kind === 'rank' && a.link === 'chariot' && a.to === 1);
+  assert.ok(kazushi?.kind === 'rank' && kazushi.answers!.flat().some((x) => x.why));
+});
+test('listed answers add up to the points the solver counts on', () => {
+  for (const [id, scenes] of Object.entries(LINK_ANSWERS))
+    for (const [rank, questions] of Object.entries(scenes))
+      assert.equal(
+        questions.reduce((n, q) => n + q[0][2], 0),
+        answerPoints(id as LinkId, Number(rank), 1),
+        `${id} ${rank}`,
+      );
+});

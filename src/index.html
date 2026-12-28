@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>P3R Link Planner</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>P3R Link Planner</h1>
+      <p>
+        Drop in a Persona 3 Reload save and get a day-by-day route to max every Social Link from where you are
+        now. The file is read in this browser and never uploaded.
+      </p>
+    </header>
+    <main>
+      <section id="load" class="drop">
+        <label for="file"
+          ><strong>Choose a save file</strong
+          ><span>or drop SaveData###.sav anywhere on this page</span></label
+        >
+        <input id="file" type="file" accept=".sav" />
+        <p class="where">Steam on Windows: <code>%APPDATA%\SEGA\P3R\Steam\</code></p>
+        <button id="blank" type="button" class="quiet">No save handy? Try it from April 21</button>
+        <p id="error" class="error" role="alert" hidden></p>
+      </section>
+
+      <section id="setup" hidden>
+        <div class="summary" id="summary"></div>
+        <form id="form">
+          <fieldset>
+            <legend>Where the plan starts</legend>
+            <label
+              >Still free on this date
+              <select id="next">
+                <option value="day">Afternoon and evening</option>
+                <option value="evening">Evening only</option>
+                <option value="tomorrow">Nothing, start tomorrow</option>
+              </select></label
+            >
+            <div id="software" hidden></div>
+          </fieldset>
+          <fieldset>
+            <legend>How you want to play</legend>
+            <label
+              >Tartarus nights before each full moon
+              <select id="tartarus">
+                <option>1</option>
+                <option selected>2</option>
+                <option>3</option>
+                <option>4</option>
+                <option>5</option>
+              </select></label
+            >
+            <label class="check"
+              ><input type="checkbox" id="personas" checked /> I'll bring matching Personas when the plan
+              asks</label
+            >
+            <label
+              >Afternoons to keep free, such as Linked Episodes
+              <input id="reserved" type="text" placeholder="5/12, 8/18" autocomplete="off"
+            /></label>
+            <label
+              >Search time
+              <select id="ms">
+                <option value="4000">4 seconds</option>
+                <option value="15000">15 seconds</option>
+                <option value="60000">1 minute</option>
+              </select></label
+            >
+          </fieldset>
+          <div class="go">
+            <button type="submit" id="run">Make my plan</button
+            ><progress id="progress" max="1" value="0" hidden></progress
+            ><span id="status" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="plan" hidden>
+        <div id="verdict"></div>
+        <div id="today"></div>
+        <div class="cols">
+          <div>
+            <div class="bar">
+              <h2>Every day</h2>
+              <button id="json" type="button" class="quiet">Download plan (JSON)</button>
+            </div>
+            <div id="days"></div>
+          </div>
+          <aside>
+            <h2>Links finish on</h2>
+            <ol id="finish"></ol>
+          </aside>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <p>
+        Unofficial fan tool. Not affiliated with Atlus or Sega. The plan names characters and story dates from
+        the whole game, so expect spoilers. It assumes you pick the best answer in every scene.
+      </p>
+    </footer>
+    <script type="module" src="js/ui.js"></script>
+  </body>
+</html>

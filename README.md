@@ -1,0 +1,56 @@
+# P3R Link Planner
+
+Reads a Persona 3 Reload save in the browser and works out a day-by-day route to max every Social Link from that point. There is no server, and saves are never uploaded or modified.
+
+## Run it
+
+    npm install
+    npm start              # builds, then serves http://localhost:4173
+    npm test
+    npm run build          # writes the website to dist/
+    npm run build:single   # also writes one HTML file that opens without a server
+
+`dist/` is plain HTML, CSS and unminified JavaScript, one `.js` file per `.ts` file, with no bundler or framework.
+Browsers won't load JavaScript modules straight from disk, so use `npm start` or the single file for local use.
+
+To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions".
+
+## How it works
+
+| File | Job |
+|---|---|
+| `src/save.ts` | Decrypts the save and reads date, yen, stats and links |
+| `src/rules.ts`, `src/points.ts` | Calendar, availability, unlock steps, activities, point thresholds |
+| `src/answers.ts` | Best choices for link scenes, class questions and exams |
+| `src/engine.ts` | Plays the calendar forward and searches for a better route |
+| `src/worker.ts`, `src/ui.ts` | Background search and the page |
+
+Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. It tries a few thousand routes in four seconds.
+
+A complete route is a real route under these rules. A failed search is not proof that no route exists.
+
+## The JSON
+
+"Download plan" saves the same plan as data, one entry per day in `days`. Two fields hold answers:
+
+- `classAnswer`: that day's teacher question or exam, as `{ option, text }`.
+- `day.answers` or `evening.answers` on a rank-up: one list per question. Any entry in a question's list is equally good.
+  `option` counts from the top, and `why` marks choices that matter for something other than points.
+
+Questions where every option is equal are left out. An empty list means anything works.
+
+## What it doesn't know
+
+- Linked Episodes and dorm hangouts are not scheduled. Reserve afternoons for the ones you want. Evening ones (Akihiko, Ken) can't be reserved yet.
+- Tartarus income varies, so costs are shown but not limited after the first Tartarus night.
+- Matching Personas are requested but not checked against your stock or level.
+- Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.
+- Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
+- It assumes the best answer in every scene, on the friendship path. A few romance answers give different points.
+- Episode Aigis saves are not supported. Only Steam saves have been tested.
+
+After any surprise, save in game and load the new file.
+
+## Known disagreements between sources
+
+Where sources differ, the stricter value is usually used. Examples: Kazushi rank 6, Hidetoshi ranks 3 and 7, Fuuka rank 3, Bebe's first day (May 8 here, May 26 in one guide) and Akinari's first day (August 23 here, August 9 in some guides).

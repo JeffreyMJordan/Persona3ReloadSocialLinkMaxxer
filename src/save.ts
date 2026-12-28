@@ -1,0 +1,196 @@
+// Reads a Persona 3 Reload save. Never writes one.
+import type { LinkId } from './rules.ts';
+
+const KEY = new TextEncoder().encode('ae5zeitaix1joowooNgie3fahP5Ohph');
+const GVAS = 'GVAS';
+
+export interface SaveInfo {
+  date: string; // ISO date inside the game's 2009-10 calendar
+  timeOfDay: string;
+  playerLevel: number;
+  playSeconds: number;
+  yen: number;
+  stats: { academics: number; charm: number; courage: number };
+  links: Record<LinkId, { rank: number; points: number }>;
+  /** Introduction steps finished before a link opens, such as Chihiro's three chats. */
+  setups: Partial<Record<LinkId, number>>;
+  examBonus: 1 | 1.21 | 1.51;
+  /** Activities already done that unlock others, such as a first visit to a restaurant. */
+  done: string[];
+  /** How many times the dorm's shared PC has been used, and software bought but not used yet. */
+  pcUses: number;
+  unusedSoftware: string[];
+}
+
+export class SaveError extends Error {}
+
+const magic = (b: Uint8Array) => String.fromCharCode(...b.subarray(0, 4));
+
+/** Steam saves are XORed with a repeating key, then have two bit pairs swapped. */
+export function decrypt(input: Uint8Array): Uint8Array {
+  if (magic(input) === GVAS) return input;
+  const out = new Uint8Array(input.length);
+  for (let i = 0; i < input.length; i++) {
+    const x = input[i] ^ KEY[i % KEY.length];
+    out[i] = ((x >> 4) & 0x03) | ((x & 0x03) << 4) | (x & 0xcc);
+  }
+  if (magic(out) !== GVAS) throw new SaveError("This doesn't look like a Persona 3 Reload save.");
+  return out;
+}
+
+// Word positions inside the game's flat SaveDataArea array (current save format).
+const WORD = { academics: 5356, charm: 5358, courage: 5360, yen: 7261, firstLink: 5304 };
+
+// Social Links are stored in Arcana order, two words apart.
+const LINK_ORDER: LinkId[] = [
+  'fool',
+  'magician',
+  'priestess',
+  'empress',
+  'emperor',
+  'hierophant',
+  'lovers',
+  'chariot',
+  'justice',
+  'hermit',
+  'fortune',
+  'strength',
+  'hangedMan',
+  'death',
+  'temperance',
+  'devil',
+  'tower',
+  'star',
+  'moon',
+  'sun',
+  'judgement',
+  'aeon',
+];
+
+// Yes/no flags are packed 32 to a word. Each group starts at a fixed word.
+// Names in the comments are the game's own, from the modding community's lists.
+const EVENT_FLAGS = 4;
+const COMMUNITY_FLAGS = 103;
+const FIELD_FLAGS = 202;
+// Counters sit in a block of their own, one word each.
+const PC_USED_COUNTER = 422 + 182; // CNT_PC_USED
+/**
+ * No flag has been found that says which programs were used. Software leaves the bag when it runs,
+ * so a copy still in the bag is unused. These are positions in the one-byte-per-item bag.
+ */
+const ITEM_BAG = 5372;
+const SOFTWARE_ITEMS: Record<string, number> = {
+  etiquette: 0xf5e,
+  diet: 0xf5f,
+  cram: 0xf61,
+  language: 0xf62,
+  othello: 0xf64,
+  ghoul: 0xf65,
+  revenge: 0xf74,
+};
+const FLAG = {
+  examTop: 50, // EVT_EXAM_RESULT_TOP
+  examGood: 51, // EVT_EXAM_RESULT_GOOD
+  wakatsuVisited: 434, // FLD_DINER_FIRST_ENTRY
+  hagakureVisited: 435, // FLD_RAMEN_FIRST_ENTRY
+  bigEaterWon: 3465, // FLD_QUEST_019_EVENT_DONE
+};
+/** One flag per introduction step, in the same order as the steps in rules.ts. */
+const SETUP_FLAGS: Partial<Record<LinkId, number[]>> = {
+  hierophant: [469], // LOCATE_TREE
+  justice: [513, 514, 515], // CONTACT_1ST, CONTACT_2ND, CONTACT_3RD
+  hangedMan: [580], // OPEN_OK
+  devil: [628, 630, 632], // PAYMENT_01, PAYMENT_02, PAYMENT_03
+  tower: [645], // DELIVERYMISSION_SUCCESS
+  moon: [679], // FOOD_OK, the step after the quiz
+};
+
+const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+
+function indexOf(hay: Uint8Array, needle: Uint8Array, from = 0): number {
+  outer: for (let i = hay.indexOf(needle[0], from); i !== -1; i = hay.indexOf(needle[0], i + 1)) {
+    if (i + needle.length > hay.length) return -1;
+    for (let j = 1; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/** Value of a top-level 4-byte property such as Month or PlayTime. */
+function int(b: Uint8Array, view: DataView, name: string, type: string): number {
+  const head = ascii(`${name}\0`);
+  const kind = ascii(`${type}\0`);
+  const at = indexOf(b, head);
+  // name, type length (4), type, size (4), array index (4), guid flag (1), value
+  const value = at + head.length + 4 + kind.length + 9;
+  if (at < 0 || indexOf(b, kind, at) !== at + head.length + 4 || value + 4 > b.length)
+    throw new SaveError(`This save has no readable "${name}" field.`);
+  return view.getUint32(value, true);
+}
+
+export function readSave(raw: Uint8Array): SaveInfo {
+  if (raw.length < 1024) throw new SaveError('That file is too small to be a save.');
+  const b = decrypt(raw);
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+
+  const words = new Map<number, number>();
+  const tag = ascii('SaveDataArea\0\x0f\0\0\0UInt32Property\0\x04\0\0\0');
+  for (let at = indexOf(b, tag); at !== -1; at = indexOf(b, tag, at + tag.length)) {
+    const p = at + tag.length;
+    if (p + 9 > b.length) break;
+    words.set(view.getUint32(p, true), view.getUint32(p + 5, true));
+  }
+  if (!words.size) throw new SaveError('This save has no game data in it.');
+  const w = (i: number) => words.get(i) ?? 0;
+
+  const flag = (group: number, id: number) => ((w(group + (id >>> 5)) >>> (id & 31)) & 1) === 1;
+
+  const month = int(b, view, 'Month', 'IntProperty');
+  const day = int(b, view, 'Day', 'IntProperty');
+  const text = new TextDecoder('latin1').decode(b.subarray(0, 8192));
+  const links = {} as SaveInfo['links'];
+  LINK_ORDER.forEach((id, i) => {
+    const v = w(WORD.firstLink + i * 2);
+    links[id] = { rank: v & 0xffff, points: v >>> 16 };
+  });
+  const setups: SaveInfo['setups'] = {};
+  for (const [id, flags] of Object.entries(SETUP_FLAGS))
+    setups[id as LinkId] = flags.filter((f) => flag(COMMUNITY_FLAGS, f)).length;
+  const done: string[] = [];
+  if (flag(FIELD_FLAGS, FLAG.wakatsuVisited)) done.push('wakatsu');
+  if (flag(FIELD_FLAGS, FLAG.hagakureVisited)) done.push('hagakure');
+  if (flag(FIELD_FLAGS, FLAG.bigEaterWon)) done.push('bigeater');
+  const quantity = (item: number) => (w(ITEM_BAG + (item >>> 2)) >>> ((item & 3) * 8)) & 0xff;
+  const unusedSoftware = Object.keys(SOFTWARE_ITEMS).filter((id) => quantity(SOFTWARE_ITEMS[id]) > 0);
+  const stats = { academics: w(WORD.academics), charm: w(WORD.charm), courage: w(WORD.courage) };
+
+  // The array is unlabelled, so refuse numbers the game could never produce.
+  const sane =
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= 31 &&
+    Object.values(links).every((l) => l.rank <= 10) &&
+    Object.values(stats).every((s) => s < 1000) &&
+    w(WORD.yen) <= 9_999_999;
+  if (!sane)
+    throw new SaveError(
+      'The save layout is not one this tool knows. It may be an Episode Aigis save or a newer game version.',
+    );
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${month >= 4 ? 2009 : 2010}-${pad(month)}-${pad(day)}`,
+    timeOfDay: /ECldTimeZone::(\w+)/.exec(text)?.[1] ?? 'Unknown',
+    playerLevel: int(b, view, 'PlayerLevel', 'UInt32Property'),
+    playSeconds: Math.floor(int(b, view, 'PlayTime', 'UInt32Property') / 30),
+    yen: w(WORD.yen),
+    stats,
+    links,
+    setups,
+    examBonus: flag(EVENT_FLAGS, FLAG.examTop) ? 1.51 : flag(EVENT_FLAGS, FLAG.examGood) ? 1.21 : 1,
+    done,
+    pcUses: w(PC_USED_COUNTER),
+    unusedSoftware,
+  };
+}

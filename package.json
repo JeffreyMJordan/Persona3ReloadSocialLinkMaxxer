@@ -1,0 +1,20 @@
+{
+  "name": "p3r-link-planner",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "format": "prettier --write src test scripts",
+    "build": "node scripts/build.mjs",
+    "build:single": "node scripts/build.mjs --single",
+    "start": "npm run build && node scripts/serve.mjs",
+    "test": "node --test --experimental-strip-types test/*.test.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0",
+    "@types/node": "^22.0.0",
+    "prettier": "^3.0.0"
+  }
+}

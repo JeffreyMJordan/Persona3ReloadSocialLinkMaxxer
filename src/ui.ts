@@ -1,0 +1,421 @@
+import { activityById, type Action, type Options, type PlanDay, type Result, type Start } from './engine.ts';
+import {
+  ACTIVITIES,
+  END,
+  FULL_MOONS,
+  LINKS,
+  RULE,
+  STATS,
+  STAT_TIERS,
+  STORY_LINKS,
+  tier,
+  type LinkId,
+} from './rules.ts';
+import { readSave, SaveError, type SaveInfo } from './save.ts';
+
+import { startWorker } from './spawn.ts';
+
+const SOFTWARE = 'Dorm PC software: ';
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = (tag: string, text = '', cls = '') => {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+const fmt = (d: string, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${d}T00:00Z`));
+const short = (d: string) => fmt(d, { month: 'short', day: 'numeric' });
+const yen = (n: number) => `¥${n.toLocaleString('en-US')}`;
+
+let save: SaveInfo | undefined;
+let worker: Worker | undefined;
+let plan: Result | undefined;
+
+function fail(message: string) {
+  const e = $('error');
+  e.textContent = message;
+  e.hidden = false;
+}
+
+async function load(file: File) {
+  $('error').hidden = true;
+  try {
+    if (file.size > 20_000_000) throw new SaveError('That file is too large to be a save.');
+    show(readSave(new Uint8Array(await file.arrayBuffer())));
+  } catch (e) {
+    fail(e instanceof SaveError ? e.message : 'That file could not be read as a Persona 3 Reload save.');
+  }
+}
+
+function show(s: SaveInfo) {
+  if (s.date >= END) return fail('This save is too late in the game to plan any more days.');
+  // Free time starts on April 21, so earlier saves are planned from there.
+  save = s.date < '2009-04-21' ? { ...s, date: '2009-04-21', timeOfDay: 'AfterSchool' } : s;
+  worker?.terminate();
+  $('plan').hidden = true;
+  $('setup').hidden = false;
+  $('status').textContent = '';
+  $('progress').hidden = true;
+  $<HTMLButtonElement>('run').disabled = false;
+  const box = $('summary');
+  box.replaceChildren();
+  const add = (k: string, v: string) => {
+    const d = el('div');
+    d.append(el('span', k), el('strong', v));
+    box.append(d);
+  };
+  add('Date', fmt(save.date, { weekday: 'long', month: 'long', day: 'numeric' }));
+  add('Level', String(save.playerLevel));
+  add('Yen', save.yen.toLocaleString('en-US'));
+  for (const k of STATS) {
+    const t = tier(k, save.stats[k]);
+    const next = STAT_TIERS[k][t];
+    add(
+      k[0].toUpperCase() + k.slice(1),
+      next === undefined ? `${save.stats[k]} (max)` : `${save.stats[k]} of ${next} for rank ${t + 1}`,
+    );
+  }
+  const p = el('p', '', 'links');
+  const have = [...STORY_LINKS, ...LINKS].filter((l) => save!.links[l.id].rank > 0);
+  have.forEach((l, i) =>
+    p.append(i ? ', ' : 'Links: ', l.name, ' ', el('b', String(save!.links[l.id].rank))),
+  );
+  if (!have.length) p.textContent = 'No Social Links yet.';
+  box.append(p);
+
+  const met = LINKS.filter((l) => l.setup && save!.links[l.id].rank === 0 && (save!.setups[l.id] ?? 0) > 0);
+  if (met.length)
+    box.append(
+      el(
+        'p',
+        `Introductions under way: ${met.map((l) => `${l.name} (${save!.setups[l.id]} of ${l.setup!.steps.length})`).join(', ')}`,
+        'links',
+      ),
+    );
+
+  listSoftware(save);
+
+  // Night is the free evening slot. Midnight and Shadow come after it.
+  const z = save.timeOfDay;
+  $<HTMLSelectElement>('next').value =
+    z === 'Night' ? 'evening' : z === 'Midnight' || z === 'Shadow' ? 'tomorrow' : 'day';
+}
+
+/**
+ * The save counts dorm PC sessions but doesn't seem to say which programs were run.
+ * So only ask when the count is above zero, and leave out anything still in the bag.
+ */
+function listSoftware(s: SaveInfo) {
+  const box = $('software');
+  box.replaceChildren();
+  const possible = ACTIVITIES.filter(
+    (a) => a.name.startsWith(SOFTWARE) && s.date >= (a.from ?? '') && !s.unusedSoftware.includes(a.id),
+  );
+  box.hidden = s.pcUses === 0 || !possible.length;
+  if (box.hidden) return;
+  const times = s.pcUses === 1 ? 'once' : `${s.pcUses} times`;
+  box.append(el('p', `You've used the dorm PC ${times}. Tick what you ran, if it's listed.`));
+  for (const a of possible) {
+    const label = el('label', '', 'check');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.value = a.id;
+    label.append(tick, a.name.slice(SOFTWARE.length));
+    box.append(label);
+  }
+}
+
+function parseReserved(text: string): string[] {
+  return text
+    .split(/[,;\s]+/)
+    .filter(Boolean)
+    .map((t) => {
+      const m = /^(\d{1,2})\/(\d{1,2})$/.exec(t);
+      if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31)
+        throw new Error(`"${t}" isn't a date. Write it like 5/12.`);
+      return `${+m[1] >= 4 ? 2009 : 2010}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    });
+}
+
+function solve(ev: Event) {
+  ev.preventDefault();
+  if (!save) return;
+  const status = $('status');
+  let reserved: string[];
+  try {
+    reserved = parseReserved($<HTMLInputElement>('reserved').value);
+  } catch (e) {
+    status.textContent = (e as Error).message;
+    return;
+  }
+  const used = [...document.querySelectorAll<HTMLInputElement>('#software input:checked')].map(
+    (x) => x.value,
+  );
+  const start: Start = {
+    date: save.date,
+    next: $<HTMLSelectElement>('next').value as Start['next'],
+    yen: save.yen,
+    stats: save.stats,
+    links: save.links,
+    setups: save.setups,
+    done: [...save.done, ...used],
+    examBonus: save.examBonus,
+  };
+  const opt: Options = {
+    tartarusPerMoon: Number($<HTMLSelectElement>('tartarus').value),
+    personas: $<HTMLInputElement>('personas').checked,
+    reserved,
+  };
+  const btn = $<HTMLButtonElement>('run');
+  const bar = $<HTMLProgressElement>('progress');
+  btn.disabled = true;
+  bar.hidden = false;
+  bar.value = 0;
+  status.textContent = 'Trying routes…';
+  worker?.terminate();
+  worker = startWorker();
+  const finish = (msg: string) => {
+    btn.disabled = false;
+    bar.hidden = true;
+    status.textContent = msg;
+    worker?.terminate();
+  };
+  worker.onerror = () => finish('The solver stopped unexpectedly. Try again.');
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'progress') {
+      bar.value = m.progress;
+      status.textContent = m.missing
+        ? `Best so far misses ${m.missing} ranks`
+        : 'Found a full route, making it safer';
+    } else if (m.type === 'error') finish(m.message);
+    else {
+      plan = m.result;
+      finish(`Compared ${m.tried.toLocaleString('en-US')} routes.`);
+      render(m.result, opt);
+    }
+  };
+  worker.postMessage({ start, opt, ms: Number($<HTMLSelectElement>('ms').value) });
+}
+
+function describe(a: Action | undefined): { title: string; note: string; persona?: string; muted?: boolean } {
+  if (!a) return { title: 'Already spent', note: '', muted: true };
+  switch (a.kind) {
+    case 'rank': {
+      const l = RULE[a.link];
+      return { title: `${l.name}, rank ${a.to}`, note: l.place, persona: a.persona ? l.arcana : undefined };
+    }
+    case 'boost': {
+      const l = RULE[a.link];
+      return {
+        title: a.where === 'shrine' ? `Shrine fortune for ${l.name}` : `Spend time with ${l.name}`,
+        note:
+          a.where === 'shrine'
+            ? 'Naganaki Shrine, adds points toward the next rank'
+            : `${l.place}, adds points toward the next rank`,
+        persona: a.persona ? l.arcana : undefined,
+      };
+    }
+    case 'activity': {
+      const x = activityById(a.id);
+      return {
+        title: x.name,
+        note: [
+          x.yen ? yen(x.yen) : 'Free',
+          ...STATS.filter((s) => x.gain[s]).map((s) => `+${x.gain[s]} ${s}`),
+        ].join(', '),
+      };
+    }
+    case 'tartarus':
+      return { title: 'Tartarus', note: 'Climb and earn yen' };
+    case 'reserved':
+      return { title: 'Kept free', note: 'You asked to leave this open' };
+    case 'story':
+      return { title: a.text, note: '', muted: true };
+    default:
+      return { title: 'Free', note: '', muted: true };
+  }
+}
+function slot(a: Action | undefined, when: string) {
+  const x = describe(a);
+  const d = el('div', '', x.muted ? 'slot muted' : 'slot');
+  d.dataset.when = when;
+  d.append(el('span', x.title));
+  if (x.note) d.append(el('small', x.note));
+  if (x.persona) d.append(el('mark', `Bring a ${x.persona} Persona`));
+  const say = answerList(a);
+  if (say) d.append(say);
+  return d;
+}
+/** Options within one question are interchangeable. Questions not listed don't matter. */
+function answerList(a: Action | undefined): HTMLElement | undefined {
+  if (a?.kind !== 'rank' || !a.answers) return undefined;
+  if (!a.answers.length) return el('small', 'Say anything');
+  const list = el('ul', '', 'say');
+  for (const q of a.answers) {
+    const why = q.find((x) => x.why)?.why;
+    list.append(el('li', q.map((x) => `“${x.text}”`).join(' or ') + (why ? ` (${why})` : '')));
+  }
+  return list;
+}
+const classLine = (d: PlanDay) =>
+  d.classAnswer
+    ? [`${d.auto.some((x) => x.startsWith('Answer')) ? 'Class' : 'Exam'} answer: “${d.classAnswer.text}”`]
+    : [];
+const extras = (d: PlanDay) => [...d.auto, ...classLine(d), ...d.setups.map((s) => `Also: ${s.text}`)];
+
+function render(r: Result, opt: Options) {
+  $('plan').hidden = false;
+  const v = $('verdict');
+  v.replaceChildren();
+  const short_ = LINKS.filter((l) => r.ranks[l.id] < 10);
+  const early = r.days.filter((d) => d.day?.kind === 'free' && d.date < '2009-12-19').length;
+  v.append(
+    el(
+      'h2',
+      r.missing
+        ? `Best route found misses ${short_.length} link${short_.length > 1 ? 's' : ''}`
+        : 'Yes, you can still max every link',
+    ),
+  );
+  v.append(
+    el(
+      'p',
+      r.missing
+        ? `Short of rank 10: ${short_.map((l) => `${l.name} (${r.ranks[l.id]})`).join(', ')}. A longer search may do better. This doesn't prove it's impossible.`
+        : `${early} afternoon${early === 1 ? '' : 's'} left over before December 19, and ${r.spareDays - early} after, in this route${opt.personas ? '' : ', without ever needing a matching Persona'}.`,
+    ),
+  );
+  v.append(
+    el(
+      'p',
+      `Costs about ${yen(r.yen)} in total. ${r.days.some((d) => d.evening?.kind === 'tartarus') ? 'Until the first Tartarus night, the plan only spends yen you already have.' : ''}`,
+    ),
+  );
+  if (r.days.some((d) => d.day?.kind === 'rank' && d.day.link === 'hangedMan' && d.day.to >= 6))
+    v.append(
+      el(
+        'p',
+        'Maiko goes missing partway through. Rescue her from Tartarus before the deadline or her link stops.',
+      ),
+    );
+
+  const t = $('today');
+  t.replaceChildren(el('h2', 'Next three days'));
+  const g = el('div', '', 'next');
+  for (const d of r.days.slice(0, 3)) {
+    const c = el('div');
+    c.append(el('h3', fmt(d.date, { weekday: 'long', month: 'short', day: 'numeric' })));
+    for (const [k, a] of [
+      ['Afternoon', d.day],
+      ['Evening', d.evening],
+    ] as const) {
+      if (!a) continue;
+      const x = describe(a);
+      const p = el('p', `${k}: ${x.title}`);
+      if (x.persona) p.append(' ', el('mark', `Bring a ${x.persona} Persona`));
+      c.append(p);
+      const say = answerList(a);
+      if (say) c.append(say);
+    }
+    for (const e of extras(d)) c.append(el('p', e, 'muted'));
+    g.append(c);
+  }
+  t.append(g);
+
+  const list = $('days');
+  list.replaceChildren();
+  const months = new Map<string, PlanDay[]>();
+  for (const d of r.days) {
+    const k = d.date.slice(0, 7);
+    if (!months.has(k)) months.set(k, []);
+    months.get(k)!.push(d);
+  }
+  let shown = 0;
+  for (const [m, ds] of months) {
+    const box = document.createElement('details');
+    box.open = shown < 7;
+    shown += ds.length;
+    const s = el('summary', fmt(`${m}-01`, { month: 'long' }) + ' ');
+    const e = ds[ds.length - 1].stats;
+    s.append(el('span', `ends at academics ${e.academics}, charm ${e.charm}, courage ${e.courage}`));
+    box.append(s);
+    for (const d of ds) {
+      const row = el('div', '', FULL_MOONS.includes(d.date) ? 'd moon' : 'd');
+      const time = el('time', fmt(d.date, { weekday: 'short', day: 'numeric' })) as HTMLTimeElement;
+      time.dateTime = d.date;
+      row.append(time, slot(d.day, 'Afternoon'), slot(d.evening, 'Evening'));
+      const x = extras(d);
+      if (x.length) row.append(el('div', x.join('. '), 'auto'));
+      box.append(row);
+    }
+    list.append(box);
+  }
+  const f = $('finish');
+  f.replaceChildren();
+  const when = (id: LinkId) => r.finished[id] ?? (r.ranks[id] >= 10 ? '0' : '9');
+  for (const l of [...LINKS].sort((a, b) => when(a.id).localeCompare(when(b.id)))) {
+    const li = el('li', '', r.ranks[l.id] < 10 ? 'no' : '');
+    li.append(
+      el('span', l.name),
+      el(
+        'span',
+        r.finished[l.id] ? short(r.finished[l.id]) : r.ranks[l.id] >= 10 ? 'Done' : `Rank ${r.ranks[l.id]}`,
+      ),
+    );
+    f.append(li);
+  }
+  $('plan').scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
+}
+
+$<HTMLInputElement>('file').addEventListener('change', (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) void load(f);
+});
+$('form').addEventListener('submit', solve);
+$('blank').addEventListener('click', () => {
+  $('error').hidden = true;
+  const links = Object.fromEntries(
+    [...STORY_LINKS, ...LINKS].map((l) => [l.id, { rank: 0, points: 0 }]),
+  ) as SaveInfo['links'];
+  show({
+    date: '2009-04-21',
+    timeOfDay: 'AfterSchool',
+    playerLevel: 1,
+    playSeconds: 0,
+    yen: 5000,
+    stats: { academics: 0, charm: 0, courage: 0 },
+    links,
+    setups: {},
+    examBonus: 1,
+    done: [],
+    pcUses: 0,
+    unusedSoftware: [],
+  });
+});
+$('json').addEventListener('click', () => {
+  if (!plan) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify({ version: 2, ...plan }, null, 2)], { type: 'application/json' }),
+  );
+  a.download = 'p3r-plan.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  document.body.classList.add('over');
+});
+document.addEventListener('dragleave', (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('over');
+});
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  document.body.classList.remove('over');
+  const f = e.dataTransfer?.files[0];
+  if (f) void load(f);
+});
