@@ -415,3 +415,9 @@ footer p {
   display: grid;
   gap: 0.3rem;
 }
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.2rem;
+}

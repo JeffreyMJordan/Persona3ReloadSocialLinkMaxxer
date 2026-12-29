@@ -24,11 +24,16 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 | `src/episodes.ts` | Linked Episode windows and effects |
 | `src/answers.ts` | Best choices for link scenes, class questions and exams |
 | `src/engine.ts` | Plays the calendar forward and searches for a better route |
+| `src/describe.ts`, `src/modplan.ts` | Wording, and the plan file for the mod |
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
 
 Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. It tries a few thousand routes in four seconds.
 
 A complete route is a real route under these rules. A failed search is not proof that no route exists.
+
+## The in-game mod
+
+`mod/` has a prototype that shows the day's plan inside the game on Windows and Steam Deck. See [mod/README.md](mod/README.md).
 
 ## The JSON
 

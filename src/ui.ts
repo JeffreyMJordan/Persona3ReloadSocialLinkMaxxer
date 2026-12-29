@@ -14,6 +14,8 @@ import {
 } from './rules.ts';
 import { readSave, SaveError, type SaveInfo } from './save.ts';
 
+import { bring, describe, extras, yen } from './describe.ts';
+import { modPlan } from './modplan.ts';
 import { startWorker } from './spawn.ts';
 
 const SOFTWARE = 'Dorm PC software: ';
@@ -27,7 +29,6 @@ const el = (tag: string, text = '', cls = '') => {
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(`${d}T00:00Z`));
 const short = (d: string) => fmt(d, { month: 'short', day: 'numeric' });
-const yen = (n: number) => `¥${n.toLocaleString('en-US')}`;
 
 let save: SaveInfo | undefined;
 let worker: Worker | undefined;
@@ -255,56 +256,13 @@ function solve(ev: Event) {
   worker.postMessage({ start, opt, ms: Number($<HTMLSelectElement>('ms').value) });
 }
 
-function describe(a: Action | undefined): { title: string; note: string; persona?: string; muted?: boolean } {
-  if (!a) return { title: 'Already spent', note: '', muted: true };
-  switch (a.kind) {
-    case 'rank': {
-      const l = RULE[a.link];
-      return { title: `${l.name}, rank ${a.to}`, note: l.place, persona: a.persona ? l.arcana : undefined };
-    }
-    case 'boost': {
-      const l = RULE[a.link];
-      return {
-        title: a.where === 'shrine' ? `Shrine fortune for ${l.name}` : `Spend time with ${l.name}`,
-        note:
-          a.where === 'shrine'
-            ? 'Naganaki Shrine, adds points toward the next rank'
-            : `${l.place}, adds points toward the next rank`,
-        persona: a.persona ? l.arcana : undefined,
-      };
-    }
-    case 'activity': {
-      const x = activityById(a.id);
-      return {
-        title: x.name,
-        note: [
-          x.yen ? yen(x.yen) : 'Free',
-          ...STATS.filter((s) => x.gain[s]).map((s) => `+${x.gain[s]} ${s}`),
-        ].join(', '),
-      };
-    }
-    case 'episode':
-      return {
-        title: `${CHAIN[a.who].name}, Linked Episode ${a.number}`,
-        note: a.note ? `${a.effect} (${a.note})` : a.effect,
-      };
-    case 'tartarus':
-      return { title: 'Tartarus', note: 'Climb and earn yen' };
-    case 'reserved':
-      return { title: 'Kept free', note: 'You asked to leave this open' };
-    case 'story':
-      return { title: a.text, note: '', muted: true };
-    default:
-      return { title: 'Free', note: '', muted: true };
-  }
-}
 function slot(a: Action | undefined, when: string) {
   const x = describe(a);
   const d = el('div', '', x.muted ? 'slot muted' : 'slot');
   d.dataset.when = when;
   d.append(el('span', x.title));
   if (x.note) d.append(el('small', x.note));
-  if (x.persona) d.append(el('mark', `Bring a ${x.persona} Persona`));
+  if (x.persona) d.append(el('mark', bring(x.persona)));
   const say = answerList(a);
   if (say) d.append(say);
   return d;
@@ -320,19 +278,6 @@ function answerList(a: Action | undefined): HTMLElement | undefined {
   }
   return list;
 }
-const classLine = (d: PlanDay) =>
-  d.classAnswer
-    ? [`${d.auto.some((x) => x.startsWith('Answer')) ? 'Class' : 'Exam'} answer: “${d.classAnswer.text}”`]
-    : [];
-const extras = (d: PlanDay) => [
-  ...d.auto,
-  ...classLine(d),
-  ...d.setups.map((s) => `Also: ${s.text}`),
-  ...(d.freeEpisodes ?? []).map(
-    (e) => `${CHAIN[e.who].name}, Linked Episode ${e.number}: ${e.effect}${e.note ? ` (${e.note})` : ''}`,
-  ),
-];
-
 function render(r: Result, opt: Options) {
   $('plan').hidden = false;
   const v = $('verdict');
@@ -393,7 +338,7 @@ function render(r: Result, opt: Options) {
       if (!a) continue;
       const x = describe(a);
       const p = el('p', `${k}: ${x.title}`);
-      if (x.persona) p.append(' ', el('mark', `Bring a ${x.persona} Persona`));
+      if (x.persona) p.append(' ', el('mark', bring(x.persona)));
       c.append(p);
       const say = answerList(a);
       if (say) c.append(say);
@@ -477,15 +422,18 @@ $('blank').addEventListener('click', () => {
     closedEpisodes: [],
   });
 });
-$('json').addEventListener('click', () => {
-  if (!plan) return;
+function download(name: string, type: string, text: string) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 3, ...plan }, null, 2)], { type: 'application/json' }),
-  );
-  a.download = 'p3r-plan.json';
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('mod').addEventListener('click', () => {
+  if (plan) download('plan.txt', 'text/plain', modPlan(plan));
+});
+$('json').addEventListener('click', () => {
+  if (plan) download('p3r-plan.json', 'application/json', JSON.stringify({ version: 3, ...plan }, null, 2));
 });
 document.addEventListener('dragover', (e) => {
   e.preventDefault();

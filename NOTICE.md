@@ -5,6 +5,7 @@
 - Flag IDs and names: the Persona 3 Reload library in tge-was-taken/Atlus-Script-Tools (GPL-3.0) and the Amicitia Wiki. Only about a dozen ID numbers are used, no code.
 - Availability rules, story dates and answer point values: checked against and largely taken from dmitriyVasilievich1986/p3Reload.
   **That project has no license. Ask its author before publishing this one.** `src/points.ts` and `src/answers.ts` were generated from its data. No code is included, and only the short text of the best answers, not the questions.
+- Names of the game's calendar functions: zyloxmods/P3R-Project and axrzw/apready. No code from either.
 - Linked Episode windows and effects: Game Rant, the Megami Tensei Wiki and p3Reload.
 - Classroom and exam answers were also checked against Push Square's and Destructoid's guides.
 

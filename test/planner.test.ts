@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { run, search, defaultWeights, type Start } from '../src/engine.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
+import { modPlan } from '../src/modplan.ts';
 import { LINK_ANSWERS } from '../src/answers.ts';
 import {
   ACTIVITIES,
@@ -218,4 +219,15 @@ test('episodes are left alone unless asked for, and saved progress is respected'
   const s = readSave(fakeSave({ [422 + 133]: 2, [202 + (208 >>> 5)]: 1 << (208 & 31) }));
   assert.equal(s.episodes.junpei, 2);
   assert.deepEqual(s.closedEpisodes, ['akihiko']);
+});
+
+test('the mod plan file is plain ASCII with one block per day', () => {
+  const { result } = search(fresh, { tartarusPerMoon: 2, personas: true }, 300);
+  const text = modPlan(result);
+  assert.match(text, /^[\n\x20-\x7e]+$/);
+  assert.equal(text.match(/^@/gm)!.length, result.days.length);
+  for (const line of text.trimEnd().split('\n')) assert.match(line, /^(@\d{4}-\d\d-\d\d|[TCDEN-] .+)$/);
+  assert.doesNotMatch(text, /, yen|\ba [AEIOU]\w+ Persona/);
+  assert.match(text, /\d yen, /);
+  assert.match(text, /@2009-05-06\nT Wed, May 6\nC "A pantograph"/);
 });
