@@ -101,6 +101,7 @@ Questions where every option is equal are left out. An empty list means anything
 - Dorm hangouts are not scheduled. Reserve afternoons for anything else you want to keep free.
 - Junpei's optional white flowers scene and Takaya's scenes are left out. They give no reward.
 - Linked Episode progress is read from the save's own counters, but hasn't been tested on a save with an episode in it.
+- Sunday invitations, film festival dates and dog walks also add link points. The plan doesn't use them, so treat them as a bonus.
 - Tartarus income varies, so costs are shown but not limited after the first Tartarus night.
 - Whether you were in Tartarus the night before the save, so Mr. Edogawa's medicine is only suggested after Tartarus nights in the plan itself.
 - Matching Personas are requested but not checked against your stock or level.
@@ -115,4 +116,15 @@ After any surprise, save in game and load the new file.
 
 ## Known disagreements between sources
 
-Where sources differ, the stricter value is usually used. Examples: Kazushi rank 6, Hidetoshi ranks 3 and 7, Fuuka rank 3, Bebe's first day (May 8 here, May 26 in one guide) and Akinari's first day (August 23 here, August 9 in some guides).
+Points needed for each rank match the game's own table, as extracted by aqiu384/megaten-database. The calendar was compared
+with that project's day-by-day grid, which its author compiled, so it is good evidence but not game data.
+
+Where sources still differ, the stricter value is usually used. Examples:
+
+- Akinari's first day: August 23 here, August 9 in some guides.
+- Fuuka needs Keisuke at rank 2 here, rank 1 in most guides. Tanaka needs Maya at rank 4 here, rank 3 in one.
+- Mutatsu needs Courage 4 here and in most guides, Courage 2 in a few.
+- Hidetoshi is closed on November 6, 11 and 13 here. One guide's notes close him from November 3 to 29.
+- A few answers score higher here than in megaten-database, such as Mitsuru's ranks 5, 6 and 8.
+
+`mod/P3RDump` is a small mod that writes the game's own tables to text files, to settle questions like these. See [mod/README.md](mod/README.md).

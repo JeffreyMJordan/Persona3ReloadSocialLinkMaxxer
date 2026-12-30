@@ -100,6 +100,8 @@ export interface State {
   setups: Record<string, number>;
   done: Set<string>;
   exam: number;
+  /** Has come top of the class at least once, which Mitsuru asks for. */
+  topped: boolean;
   romance?: RomanceId;
 }
 
@@ -116,6 +118,7 @@ export function initial(start: Start, romance?: RomanceId): State {
     setups: {},
     done: new Set(start.done),
     exam: start.examBonus ?? 1,
+    topped: start.examBonus === 1.51 || (start.links.empress?.rank ?? 0) > 0,
     romance,
   };
   for (const l of LINKS) {
@@ -140,6 +143,7 @@ export function canRank(s: State, d: Day, id: LinkId, sameDay?: Set<LinkId>): bo
   if (!d.open.has(id) || s.rank[id] >= 10 || !setupDone(s, id)) return false;
   if (sameDay?.has(id) && l.slot === 'day' && id !== 'moon') return false;
   if (!met(s, l.stat, l.link)) return false;
+  if (id === 'empress' && !s.topped) return false;
   // Nozomi can only be started on a school day.
   if (id === 'moon' && s.rank.moon === 0 && isDayOff(d)) return false;
   return s.points[id] >= pointsNeeded(id, s.rank[id]);
@@ -227,7 +231,13 @@ const GOALS: { key: string; stat: Stat; tier: number; by: number; unless: (s: St
     by: INDEX['2009-05-08'],
     unless: (s) => s.rank.temperance >= 10,
   },
-  { key: 'g-cour2', stat: 'courage', tier: 2, by: INDEX['2009-06-10'], unless: () => false },
+  {
+    key: 'g-cour4',
+    stat: 'courage',
+    tier: 4,
+    by: INDEX['2009-08-05'],
+    unless: (s) => s.rank.star > 0 && s.rank.tower > 0,
+  },
   { key: 'g-charm4', stat: 'charm', tier: 4, by: INDEX['2009-06-20'], unless: (s) => s.rank.devil >= 10 },
   {
     key: 'g-cour6',
@@ -238,6 +248,7 @@ const GOALS: { key: string; stat: Stat; tier: number; by: number; unless: (s: St
   },
   { key: 'g-charm6', stat: 'charm', tier: 6, by: INDEX['2009-07-25'], unless: (s) => s.rank.lovers >= 10 },
   { key: 'g-acad4', stat: 'academics', tier: 4, by: INDEX['2009-08-23'], unless: (s) => s.rank.sun >= 10 },
+  { key: 'g-acad5', stat: 'academics', tier: 5, by: INDEX['2009-10-12'], unless: (s) => s.topped },
   {
     key: 'g-acad6',
     stat: 'academics',
@@ -409,6 +420,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       if (exam) {
         const t = tier('academics', history[exam[2]] ?? s.stats.academics);
         s.exam = t >= exam[0] ? 1.51 : t >= exam[1] ? 1.21 : 1;
+        if (t >= exam[0]) s.topped = true;
         gain(s, { charm: t >= exam[0] ? 4 : t >= exam[1] ? 3 : 2 });
         if (record)
           out.auto.push(

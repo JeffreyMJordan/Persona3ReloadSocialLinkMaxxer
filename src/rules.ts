@@ -44,7 +44,7 @@ export interface LinkRule {
   weekdays: number[]; // 0 = Sunday
   from: string;
   school?: boolean; // closed on days off and during exam weeks
-  exam?: false; // closed during exam weeks only
+  beforeExams?: true; // stays open in the week before exams
   extraDates?: string[];
   notOn?: string[];
   stat?: [Stat, number]; // tier needed
@@ -106,6 +106,7 @@ export const LINKS: LinkRule[] = [
     slot: 'day',
     weekdays: [TU, WE, TH, FR, SA, SU],
     from: '2009-04-26',
+    notOn: ['2009-09-12'],
     setup: {
       when: 'day',
       from: '2009-04-25',
@@ -122,6 +123,7 @@ export const LINKS: LinkRule[] = [
     weekdays: [MO, WE, FR],
     from: '2009-04-27',
     school: true,
+    notOn: ['2009-11-06', '2009-11-11', '2009-11-13'],
     examBonus: true,
   },
   {
@@ -140,6 +142,9 @@ export const LINKS: LinkRule[] = [
       '2009-09-22',
       '2009-09-23',
       '2009-10-12',
+      '2009-11-23',
+      '2009-12-23',
+      '2010-01-11',
     ],
   },
   {
@@ -151,7 +156,7 @@ export const LINKS: LinkRule[] = [
     weekdays: [TU, TH, SA],
     from: '2009-04-28',
     school: true,
-    notOn: ['2009-11-07', '2009-11-10', '2009-11-12'],
+    notOn: ['2009-11-07', '2009-11-10', '2009-11-12', '2009-12-24'],
     examBonus: true,
     setup: {
       when: 'day',
@@ -170,6 +175,7 @@ export const LINKS: LinkRule[] = [
     slot: 'day',
     weekdays: [MO, WE, SA],
     from: '2009-05-06',
+    notOn: ['2009-10-21'], // missing in Tartarus
     setup: {
       when: 'day',
       from: '2009-05-06',
@@ -247,6 +253,7 @@ export const LINKS: LinkRule[] = [
     weekdays: [MO, WE, TH, SA],
     from: '2009-07-25',
     school: true,
+    notOn: ['2009-12-24'],
     stat: ['charm', 6],
     examBonus: true,
   },
@@ -258,7 +265,7 @@ export const LINKS: LinkRule[] = [
     slot: 'day',
     weekdays: [WE, FR, SU],
     from: '2009-08-05',
-    stat: ['courage', 2],
+    stat: ['courage', 4],
   },
   {
     id: 'sun',
@@ -280,7 +287,18 @@ export const LINKS: LinkRule[] = [
     weekdays: [MO, TU, WE, TH, FR, SA],
     from: '2009-11-21',
     school: true,
-    notOn: ['2009-12-24', '2009-12-25'],
+    beforeExams: true,
+    // No Mondays or Fridays after Christmas.
+    notOn: [
+      '2009-12-24',
+      '2009-12-25',
+      '2010-01-08',
+      '2010-01-15',
+      '2010-01-18',
+      '2010-01-22',
+      '2010-01-25',
+      '2010-01-29',
+    ],
     stat: ['academics', 6],
     examBonus: true,
   },
@@ -304,6 +322,7 @@ export const LINKS: LinkRule[] = [
     slot: 'evening',
     weekdays: [TU, SA],
     from: '2009-05-16',
+    notOn: ['2009-10-03'],
     setup: {
       when: 'evening',
       from: '2009-05-16',
@@ -320,13 +339,13 @@ export const LINKS: LinkRule[] = [
     place: 'Club Escapade',
     slot: 'evening',
     weekdays: [TH, FR, SA, SU],
-    from: '2009-05-03',
+    from: '2009-05-23',
     setup: {
       when: 'evening',
-      from: '2009-05-03',
+      from: '2009-05-23',
       days: [TH, FR, SA, SU],
       link: ['strength', 4],
-      stat: ['courage', 2],
+      stat: ['courage', 4],
       steps: [
         'Ask Yuko about the monk at school (Wed or Sat), then order at Club Escapade: Margarita, Bloody Mary, Screwdriver, Oolong Tea',
       ],
@@ -466,11 +485,26 @@ export const ACTIVITIES: Activity[] = [
     stat: ['courage', 4],
   },
   {
+    id: 'mystery',
+    name: 'Wilduck Burger: Mystery Burger',
+    yen: 1000,
+    gain: { courage: 3 },
+    weekdays: [SU, MO, TU, WE, FR, SA],
+  },
+  {
+    id: 'karaoke',
+    name: 'Mandragora: solo karaoke',
+    yen: 800,
+    gain: { courage: 2 },
+    weekdays: [MO, TU, WE, TH, FR, SA],
+  },
+  {
     id: 'wilduck',
     name: 'Wilduck Burger: weekend set',
     yen: 1200,
     gain: { courage: 4 },
     weekdays: [SA, SU],
+    eveningOnly: true,
     after: 'bigeater',
   },
   software('ghoul', 'Typin Ghoul', 1200, 'courage'),
@@ -494,16 +528,19 @@ const DAYS_OFF = new Set([
   '2009-05-04',
   '2009-05-05',
   ...range('2009-08-03', '2009-08-31'),
+  ...range('2009-09-21', '2009-09-23'),
   '2009-11-23',
   '2009-12-23',
   ...range('2009-12-28', '2010-01-07'),
   '2010-01-11',
 ]);
+/** Exams and the week before them. Mitsuru is the one school link open in the week before. */
 const EXAM_WEEKS = new Set([
   ...range('2009-05-11', '2009-05-16'),
   ...range('2009-05-18', '2009-05-22'),
   ...range('2009-07-08', '2009-07-17'),
-  ...range('2009-10-07', '2009-10-16'),
+  ...range('2009-10-06', '2009-10-16'),
+  ...range('2009-12-07', '2009-12-12'),
   ...range('2009-12-14', '2009-12-18'),
 ]);
 
@@ -596,6 +633,9 @@ const NO_TARTARUS = new Set([
   '2009-07-23',
   '2009-07-29',
   '2009-08-02',
+  '2009-08-07',
+  '2009-08-15',
+  ...range('2009-09-06', '2009-09-09'),
   '2009-10-05',
   '2009-10-06',
   '2009-10-12',
@@ -674,7 +714,7 @@ export const DAYS: Day[] = range('2009-04-07', END).map((date) => {
       !blocked &&
       date >= l.from &&
       !l.notOn?.includes(date) &&
-      !(l.school && (off || exam)) &&
+      !(l.school && (off || (exam && !l.beforeExams))) &&
       (l.weekdays.includes(weekday) || l.extraDates?.includes(date))
     )
       open.add(l.id);
