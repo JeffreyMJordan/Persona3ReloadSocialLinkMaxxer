@@ -172,6 +172,20 @@ test('late starts are reported as incomplete, not as success', () => {
   assert.ok(r.missing > 0);
 });
 
+test("Mr. Edogawa's medicine is only planned on school days after a Tartarus night", () => {
+  const medicine = (p: PlanDay) => p.auto.some((x) => x.includes('Edogawa'));
+  const { days } = search(fresh, { tartarusPerMoon: 2, personas: true }, 300).result;
+  assert.ok(days.some(medicine));
+  days.forEach((p, i) => {
+    const d = DAYS.find((x) => x.date === p.date)!;
+    const climbed = days[i - 1]?.evening?.kind === 'tartarus';
+    if (medicine(p)) assert.ok(climbed && d.nurse, p.date);
+    else if (climbed && d.nurse) assert.equal(tier('courage', p.stats.courage), 6, p.date);
+  });
+  const without = run(fresh, { tartarusPerMoon: 0, personas: true }, defaultWeights(), true);
+  assert.ok(!without.days.some(medicine));
+});
+
 test('finished plans say what to answer', () => {
   const { result } = search(fresh, { tartarusPerMoon: 2, personas: true }, 300);
   const day = (date: string) => result.days.find((d) => d.date === date)!;

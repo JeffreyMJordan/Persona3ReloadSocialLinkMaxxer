@@ -53,6 +53,7 @@ Questions where every option is equal are left out. An empty list means anything
 - Junpei's optional white flowers scene and Takaya's scenes are left out. They give no reward.
 - Linked Episode progress is read from the save's own counters, but hasn't been tested on a save with an episode in it.
 - Tartarus income varies, so costs are shown but not limited after the first Tartarus night.
+- Whether you were in Tartarus the night before the save, so Mr. Edogawa's medicine is only suggested after Tartarus nights in the plan itself.
 - Matching Personas are requested but not checked against your stock or level.
 - Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.
 - Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.

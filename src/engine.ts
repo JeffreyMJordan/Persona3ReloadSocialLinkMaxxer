@@ -11,6 +11,7 @@ import {
   EXAM_RESULTS,
   FULL_MOONS,
   LINKS,
+  MEDICINE,
   RULE,
   STATS,
   STAT_TIERS,
@@ -321,6 +322,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   const seen: Partial<Record<EpisodeId, number>> = {};
   for (const id of opt.episodes ?? []) seen[id] = start.episodes?.[id] ?? 0;
   let skippedClimbs = 0;
+  let climbed = false; // whether the plan spent the previous night in Tartarus
 
   /** The most pressing Linked Episode for this slot. A score of Infinity means now or never. */
   const pickEpisode = (d: Day, i: number, slot: 'day' | 'evening') => {
@@ -386,7 +388,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
             `Exam results: ${t >= exam[0] ? 'top of the class' : t >= exam[1] ? 'top ten' : 'average'}`,
           );
       }
-      for (const a of d.auto) {
+      for (const a of climbed && d.nurse ? [...d.auto, MEDICINE] : d.auto) {
         if (a.gain.courage && tier('courage', s.stats.courage) === 6) continue;
         if (a.gain.academics && a.text !== 'Summer school' && tier('academics', s.stats.academics) === 6)
           continue;
@@ -519,6 +521,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       } else if (best) out.evening = act(best, true);
       else out.evening = { kind: 'free' };
     }
+    climbed = out.evening?.kind === 'tartarus';
     for (const id of opt.episodes ?? []) {
       const c = CHAIN[id];
       const e = c.episodes[seen[id]!];

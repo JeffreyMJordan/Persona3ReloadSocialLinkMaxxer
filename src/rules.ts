@@ -625,7 +625,11 @@ const STAY_AWAKE = new Set(
     '04-21 04-30 05-11 05-16 05-25 05-28 05-29 06-02 06-10 07-13 07-25 09-12 09-24 09-28 10-01 10-03 10-09 10-23 10-29 11-09 11-14 11-16 11-21 12-12 12-21 12-24 12-26 01-12 01-15 01-22 01-25 01-28',
   ),
 );
-const EDOGAWA = new Set(md('04-21 04-23 04-25 05-11 05-27 06-09 06-15 06-30 07-08'));
+/** Only offered after school on the day after exploring Tartarus, so the engine decides when it applies. */
+export const MEDICINE: Bonus = {
+  text: "Take Mr. Edogawa's medicine at the nurse's office",
+  gain: { courage: 2 },
+};
 /** Results day: [academics tier for top of class, tier for top ten, day whose stats count]. */
 export const EXAM_RESULTS: Record<string, [number, number, string]> = {
   '2009-05-25': [3, 2, '2009-05-18'],
@@ -634,13 +638,18 @@ export const EXAM_RESULTS: Record<string, [number, number, string]> = {
   '2009-12-21': [6, 5, '2009-12-14'],
 };
 
+export interface Bonus {
+  text: string;
+  gain: Partial<Record<Stat, number>>;
+}
 export interface Day {
   date: string;
   weekday: number;
   dayBlocked?: string;
   eveningBlocked: boolean;
   tartarus: boolean;
-  auto: { text: string; gain: Partial<Record<Stat, number>> }[];
+  auto: Bonus[];
+  nurse: boolean; // the nurse's office can be visited after school
   open: Set<LinkId>; // links whose calendar allows this day
   setupOpen: Set<LinkId>;
 }
@@ -652,8 +661,6 @@ export const DAYS: Day[] = range('2009-04-07', END).map((date) => {
   const auto: Day['auto'] = [];
   if (STAY_AWAKE.has(date)) auto.push({ text: 'Stay awake in class', gain: { academics: 2 } });
   if (QUESTIONS.has(date)) auto.push({ text: "Answer the teacher's question correctly", gain: { charm: 2 } });
-  if (EDOGAWA.has(date))
-    auto.push({ text: "Take Mr. Edogawa's medicine at the nurse's office", gain: { courage: 2 } });
   if (DAY_BLOCKED.get(date) === 'Summer school') auto.push({ text: 'Summer school', gain: { academics: 3 } });
   const open = new Set<LinkId>();
   const setupOpen = new Set<LinkId>();
@@ -679,6 +686,7 @@ export const DAYS: Day[] = range('2009-04-07', END).map((date) => {
     eveningBlocked: EVENING_BLOCKED.has(date),
     tartarus: !EVENING_BLOCKED.has(date) && !NO_TARTARUS.has(date),
     auto,
+    nurse: !off && !DAY_BLOCKED.has(date),
     open,
     setupOpen,
   };
