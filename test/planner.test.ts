@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
+import { canRank, initial, run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
+import { POINTS } from '../src/points.ts';
 import { modPlan } from '../src/modplan.ts';
 import { CHRISTMAS_EVE, ROMANCES, ROMANCE_ANSWERS, type RomanceId } from '../src/romance.ts';
 import { LINK_ANSWERS } from '../src/answers.ts';
@@ -167,6 +168,36 @@ test('never spends yen it does not have before the first Tartarus night', () => 
     for (const a of [p.day, p.evening]) if (a?.kind === 'activity') spent += a.yen;
   }
   assert.ok(spent <= 700);
+});
+test('links are closed on the days the game closes them', () => {
+  const open = (date: string, id: LinkId) => DAYS.find((d) => d.date === date)!.open.has(id);
+  // The week before the December exams is Mitsuru's alone among school links.
+  for (const day of ['07', '09', '11']) {
+    assert.ok(!open(`2009-12-${day}`, 'emperor'));
+    assert.ok(open(`2009-12-${day}`, 'empress'));
+  }
+  assert.ok(!open('2009-12-16', 'empress'));
+  // September 21 to 23 are holidays, so school links are closed and Maya is around.
+  assert.ok(
+    !open('2009-09-22', 'temperance') && !open('2009-09-23', 'strength') && open('2009-09-22', 'hermit'),
+  );
+  assert.ok(!open('2009-11-13', 'emperor') && open('2009-11-16', 'emperor'));
+  assert.ok(open('2009-12-21', 'empress') && !open('2010-01-18', 'empress') && open('2010-01-19', 'empress'));
+});
+test('Mamoru and Mutatsu need Courage 4, and Mitsuru needs a top exam result', () => {
+  assert.deepEqual(RULE.star.stat, ['courage', 4]);
+  assert.deepEqual(RULE.tower.setup!.stat, ['courage', 4]);
+  const genius: Start = { ...fresh, stats: { academics: 230, charm: 100, courage: 80 } };
+  const day = DAYS.find((d) => d.date === '2009-11-21')!;
+  assert.ok(canRank(initial({ ...genius, examBonus: 1.51 }), day, 'empress'));
+  assert.ok(!canRank(initial({ ...genius, examBonus: 1.21 }), day, 'empress'));
+});
+test('points needed match the game table where sources used to differ', () => {
+  // Index i holds the points needed for rank i + 2.
+  assert.equal(POINTS.chariot[5][0], 15);
+  assert.equal(POINTS.lovers[4][0], 0);
+  assert.equal(POINTS.priestess[8][0], 55);
+  assert.equal(POINTS.temperance[6][0], 10);
 });
 test('late starts are reported as incomplete, not as success', () => {
   const r = search({ ...fresh, date: '2009-11-01' }, { tartarusPerMoon: 1, personas: true }, 300).result;

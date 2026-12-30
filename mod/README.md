@@ -68,3 +68,21 @@ Use `tar.exe`, not `Compress-Archive`: older versions of that write Windows-styl
 ## If it doesn't work
 
 `ue4ss\UE4SS.log` has lines starting with `[P3RToday]`. To remove everything, delete `dwmapi.dll` and the `ue4ss` folder.
+
+## Dump the game's tables
+
+`P3RDump` is a separate, optional mod for checking the planner against the game. It only reads the game. The table dump works in game. The script copying hasn't been run there yet, so save first.
+
+1. Copy the `P3RDump` folder into `ue4ss\Mods`, beside `P3RToday`.
+2. Start the game and load a save. After about ten seconds it writes `dump-*.tsv` files into `ue4ss\Mods\P3RDump`. F9 writes them again.
+3. Delete the folder when you're done.
+
+| File | What's in it |
+|---|---|
+| `dump-rank-ups.tsv` | Points, stats and flags for every rank, on both the friendship and romance routes |
+| `dump-christmas.tsv` | Rank and flag needed for each Christmas Eve invitation |
+| `dump-dates.tsv` | The game's calendar and holidays |
+| `dump-npc-layout.tsv` | Where Social Link characters stand, for loaded areas |
+| `dump-tables-loaded.tsv` | Every table in memory, to find anything still missing |
+| `dump-seen.tsv` | Characters loaded at each date, time and place you visited, and whether the game had them hidden |
+| `dump-script-*.bf` | The game's compiled scripts for places you visited, which switch characters on and off |
