@@ -29,6 +29,52 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 
 Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. It tries a few thousand routes in four seconds.
 
+```
+              save file (date, stats, links, yen)
+                             │
+                             ▼
+┌─ OUTER: search() ── simulated annealing over ~34 weights ───┐
+│                                                             │
+│       ┌──────────────────────────────────┐                  │
+│  ┌───►│ nudge 1–5 weights at random      │                  │
+│  │    └────────────────┬─────────────────┘                  │
+│  │                     ▼                                    │
+│  │  ┌─ INNER: run() ── greedy, one full playthrough ─────┐  │
+│  │  │                                                    │  │
+│  │  │  for each day, for each slot (day, evening):       │  │
+│  │  │                                                    │  │
+│  │  │    legal options        score                      │  │
+│  │  │    ├─ Kenji             0.42                       │  │
+│  │  │    ├─ Maiko             0.71  ◄── take the highest │  │
+│  │  │    └─ study             0.15                       │  │
+│  │  │                                                    │  │
+│  │  │    update state, go to next slot (no backtracking) │  │
+│  │  └──────────────────┬─────────────────────────────────┘  │
+│  │                     ▼                                    │
+│  │    ┌──────────────────────────────────┐                  │
+│  │    │ score the finished route         │                  │
+│  │    │   -100 per missing rank, etc.    │                  │
+│  │    └────────────────┬─────────────────┘                  │
+│  │                     ▼                                    │
+│  │        at least as good as current?                      │
+│  │          │                    │                          │
+│  │         yes                   no                         │
+│  │          ▼                    ▼                          │
+│  │     keep weights      usually discard, sometimes keep    │
+│  │          │            (less often as time runs out)      │
+│  │          │                    │                          │
+│  └──────────┴────────────────────┘                          │
+│             repeat until time runs out                      │
+└────────────────────────────┬────────────────────────────────┘
+                             ▼
+          replay the best weights, recording each day
+                             │
+                             ▼
+                      day-by-day plan
+```
+
+The option scores in the inner box are only examples.
+
 A complete route is a real route under these rules. A failed search is not proof that no route exists.
 
 ## The in-game mod
