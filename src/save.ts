@@ -105,8 +105,9 @@ const SOFTWARE_ITEMS: Record<string, number> = {
 const FLAG = {
   examTop: 50, // EVT_EXAM_RESULT_TOP
   examGood: 51, // EVT_EXAM_RESULT_GOOD
-  wakatsuVisited: 434, // FLD_DINER_FIRST_ENTRY
-  hagakureVisited: 435, // FLD_RAMEN_FIRST_ENTRY
+  // Set once you've ordered from the secret menu. The flags for entering a shop don't show that you ate there.
+  hagakureSecret: 443, // FLD_RAMEN_UNLOCK_DONE
+  wakatsuSecret: 444, // FLD_DINER_UNLOCK_DONE
   bigEaterWon: 3465, // FLD_QUEST_019_EVENT_DONE
 };
 /** One flag per introduction step, in the same order as the steps in rules.ts. */
@@ -171,8 +172,8 @@ export function readSave(raw: Uint8Array): SaveInfo {
   for (const [id, flags] of Object.entries(SETUP_FLAGS))
     setups[id as LinkId] = flags.filter((f) => flag(COMMUNITY_FLAGS, f)).length;
   const done: string[] = [];
-  if (flag(FIELD_FLAGS, FLAG.wakatsuVisited)) done.push('wakatsu');
-  if (flag(FIELD_FLAGS, FLAG.hagakureVisited)) done.push('hagakure');
+  if (flag(FIELD_FLAGS, FLAG.wakatsuSecret)) done.push('wakatsu');
+  if (flag(FIELD_FLAGS, FLAG.hagakureSecret)) done.push('hagakure');
   if (flag(FIELD_FLAGS, FLAG.bigEaterWon)) done.push('bigeater');
   const quantity = (item: number) => (w(ITEM_BAG + (item >>> 2)) >>> ((item & 3) * 8)) & 0xff;
   const unusedSoftware = Object.keys(SOFTWARE_ITEMS).filter((id) => quantity(SOFTWARE_ITEMS[id]) > 0);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { run, search, defaultWeights, type Start } from '../src/engine.ts';
+import { run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
 import { modPlan } from '../src/modplan.ts';
 import { LINK_ANSWERS } from '../src/answers.ts';
@@ -13,6 +13,7 @@ import {
   pointsNeeded,
   tier,
   type LinkId,
+  type Stat,
 } from '../src/rules.ts';
 import { decrypt, readSave, SaveError } from '../src/save.ts';
 
@@ -73,7 +74,7 @@ test('reads introduction progress and exam results from the flags', () => {
     fakeSave({
       [one.word]: one.bit | two.bit,
       [4 + (50 >>> 5)]: 1 << (50 & 31),
-      [202 + (434 >>> 5)]: 1 << (434 & 31),
+      [202 + (444 >>> 5)]: 1 << (444 & 31),
     }),
   );
   assert.equal(s.setups.justice, 2);
@@ -93,6 +94,19 @@ test('rejects files that are not saves', () => {
   assert.throws(() => readSave(fakeSave({ 5306: 99 })), SaveError);
 });
 
+/** Stats going into a slot: the day's final stats, less whatever was earned from that slot on. */
+function before(p: PlanDay, when: 'day' | 'evening') {
+  const stats = { ...p.stats };
+  for (const a of when === 'day' ? [p.day, p.evening] : [p.evening])
+    if (a?.kind === 'activity')
+      for (const [k, v] of Object.entries(ACTIVITIES.find((x) => x.id === a.id)!.gain)) stats[k as Stat] -= v;
+  return stats;
+}
+test('secret menus need the right stat', () => {
+  const need = (id: string) => ACTIVITIES.find((a) => a.id === id)!.stat;
+  assert.deepEqual(need('wakatsu2'), ['charm', 3]);
+  assert.deepEqual(need('hagakure2'), ['courage', 3]);
+});
 test('every step of a plan is legal when checked separately', () => {
   const { result } = search(fresh, { tartarusPerMoon: 2, personas: true, reserved: ['2009-05-12'] }, 1500);
   const rank: Record<string, number> = Object.fromEntries(LINKS.map((l) => [l.id, 0]));
@@ -127,8 +141,10 @@ test('every step of a plan is legal when checked separately', () => {
         assert.ok(!x.dates || x.dates.includes(p.date));
         if (x.once) assert.ok(!done.has(x.id));
         if (x.after) assert.ok(done.has(x.after));
+        if (x.stat)
+          assert.ok(tier(x.stat[0], before(p, when)[x.stat[0]]) >= x.stat[1], `${p.date} ${x.id} stat`);
         if (when === 'day') assert.ok(!x.eveningOnly);
-        done.add(x.id);
+        if (!x.regularOn || (when === 'evening' && x.regularOn.includes(d.weekday))) done.add(x.id);
       }
       if (a.kind === 'tartarus') {
         assert.ok(d.tartarus);

@@ -147,6 +147,11 @@ export function canDo(s: State, d: Day, a: Activity, evening: boolean, yen: numb
   return a.yen <= yen && met(s, a.stat);
 }
 
+/** Marks an activity as done, if doing it now counts toward what it unlocks. */
+function finish(s: State, d: Day, a: Activity, evening: boolean) {
+  if (!a.regularOn || (evening && a.regularOn.includes(d.weekday))) s.done.add(a.id);
+}
+
 export function rankUp(s: State, id: LinkId, personas: boolean): boolean {
   const from = s.rank[id];
   const m = multiplier(s, id);
@@ -457,7 +462,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
           else if (bestAct) {
             gain(s, bestAct.gain);
             pay(bestAct.yen);
-            s.done.add(bestAct.id);
+            finish(s, d, bestAct, false);
             out.day = { kind: 'activity', id: bestAct.id, yen: bestAct.yen };
           } else if (best) out.day = act(best, false);
           else {
@@ -509,7 +514,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       } else if (bestAct) {
         gain(s, bestAct.gain);
         pay(bestAct.yen);
-        s.done.add(bestAct.id);
+        finish(s, d, bestAct, true);
         out.evening = { kind: 'activity', id: bestAct.id, yen: bestAct.yen };
       } else if (best) out.evening = act(best, true);
       else out.evening = { kind: 'free' };

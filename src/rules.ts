@@ -358,6 +358,8 @@ export interface Activity {
   once?: boolean;
   stat?: [Stat, number];
   after?: string; // another activity that must have been done first
+  /** Secret menus: the regular dish only counts if eaten on an evening when the special one is sold. */
+  regularOn?: number[];
 }
 
 const software = (id: string, name: string, yen: number, stat: Stat, from = '2009-04-29'): Activity => ({
@@ -377,6 +379,7 @@ export const ACTIVITIES: Activity[] = [
     yen: 680,
     gain: { academics: 3 },
     weekdays: [MO, WE, TH, FR, SA, SU],
+    regularOn: [MO, TH, FR, SU],
   },
   {
     id: 'wakatsu2',
@@ -385,7 +388,7 @@ export const ACTIVITIES: Activity[] = [
     gain: { academics: 4 },
     weekdays: [MO, TH, FR, SU],
     eveningOnly: true,
-    stat: ['charm', 2],
+    stat: ['charm', 3],
     after: 'wakatsu',
   },
   {
@@ -425,7 +428,14 @@ export const ACTIVITIES: Activity[] = [
   software('cram', 'Digital Cram School', 0, 'academics'),
   software('language', 'Language Made Easy', 1200, 'academics'),
   { id: 'chagall', name: 'Chagall Cafe', yen: 500, gain: { charm: 2 }, eveningOnly: true },
-  { id: 'hagakure', name: 'Hagakure Ramen', yen: 900, gain: { charm: 3 }, weekdays: [MO, TU, WE, TH, FR] },
+  {
+    id: 'hagakure',
+    name: 'Hagakure Ramen',
+    yen: 900,
+    gain: { charm: 3 },
+    weekdays: [MO, TU, WE, TH, FR],
+    regularOn: [TU, WE, FR],
+  },
   {
     id: 'hagakure2',
     name: 'Hagakure Ramen: special bowl',
@@ -433,7 +443,7 @@ export const ACTIVITIES: Activity[] = [
     gain: { charm: 4 },
     weekdays: [TU, WE, FR],
     eveningOnly: true,
-    stat: ['charm', 3],
+    stat: ['courage', 3],
     after: 'hagakure',
   },
   { id: 'parade-ch', name: 'Game Parade: charm game', yen: 1500, gain: { charm: 4 }, weekdays: [MO, TH] },

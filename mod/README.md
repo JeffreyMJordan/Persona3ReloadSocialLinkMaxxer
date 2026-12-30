@@ -16,8 +16,9 @@ It only reads the in-game date and draws text. It doesn't change the game's data
 
 ## Install on Steam Deck
 
-Do the same in Desktop Mode. The game folder is usually
-`~/.local/share/Steam/steamapps/common/P3R`. Then:
+In Desktop Mode, extract the zip described in [Make a zip for another device](#make-a-zip-for-another-device) into the game's
+`P3R/Binaries/Win64` folder, so `dwmapi.dll` sits beside `P3R.exe`. To find the game folder, right-click the game in Steam
+and choose Manage > Browse local files. Then:
 
 1. In Steam, open the game's Properties and set Launch Options to `WINEDLLOVERRIDES="dwmapi=n,b" %command%`.
    If another mod already has you set this for `dsound`, combine them: `WINEDLLOVERRIDES="dsound,dwmapi=n,b" %command%`.
@@ -33,6 +34,36 @@ Avoid UE4SS 3.0.x on the Deck. It made this game crash on startup under Proton.
 
 Position, keys and timing are at the top of `Scripts/main.lua`.
 The plan goes by date only. If you do something different, save, make a new plan and replace `plan.txt`.
+
+## Update the plan
+
+1. Save in the game, open that save on the planner page, and choose "Download for the game mod".
+2. Replace `plan.txt` in the game's `ue4ss\Mods\P3RToday` folder. Keep the name exactly `plan.txt`.
+3. Press F7 until the panel reappears. No restart needed.
+
+Each device has its own copy. If the mod is already on the Deck, copy just `plan.txt` there. You don't need a new zip.
+
+## Make a zip for another device
+
+The zip is a copy of a working Windows install: UE4SS, its settings, the mod and the plan. In PowerShell:
+
+```powershell
+$repo = "$HOME\Desktop\Claude Code BS\p3r-planner"
+$game = "C:\Program Files (x86)\Steam\steamapps\common\P3R\P3R\Binaries\Win64"
+$mod = "$game\ue4ss\Mods\P3RToday"
+
+# Put the newest code and plan into the install. Skip a line if that part hasn't changed.
+Copy-Item "$repo\mod\P3RToday\Scripts\main.lua" "$mod\Scripts\main.lua"
+Copy-Item "$HOME\Downloads\plan.txt" "$mod\plan.txt"
+
+# Zip it to the Desktop, leaving out the log.
+tar.exe -a -c -f "$HOME\Desktop\P3RToday.zip" --exclude "UE4SS.log" -C $game dwmapi.dll ue4ss
+```
+
+Change the paths if yours differ. If the browser saved the plan as `plan (1).txt`, use that name in the second `Copy-Item`.
+Use `tar.exe`, not `Compress-Archive`: older versions of that write Windows-style paths that may not extract properly on the Deck.
+
+`dwmapi.dll` and `ue4ss` must be at the top level of the zip, not inside another folder.
 
 ## If it doesn't work
 
