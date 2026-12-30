@@ -1,5 +1,6 @@
 // Reads a Persona 3 Reload save. Never writes one.
 import type { EpisodeId } from './episodes.ts';
+import type { RomanceId } from './romance.ts';
 import type { LinkId } from './rules.ts';
 
 const KEY = new TextEncoder().encode('ae5zeitaix1joowooNgie3fahP5Ohph');
@@ -24,6 +25,9 @@ export interface SaveInfo {
   /** Linked Episodes seen per character, and characters whose chain the game has closed. */
   episodes: Record<EpisodeId, number>;
   closedEpisodes: EpisodeId[];
+  /** Links on the romance route so far, and those already dating. */
+  romanceOpen: RomanceId[];
+  dating: RomanceId[];
 }
 
 export class SaveError extends Error {}
@@ -120,6 +124,19 @@ const SETUP_FLAGS: Partial<Record<LinkId, number[]>> = {
   moon: [679], // FOOD_OK, the step after the quiz
 };
 
+/**
+ * [dating, an earlier answer opened the route, picked the answer that starts it]:
+ * CMM_*_KOIBITO, CMM_*_KOIBITO_TRIGGER and CMM_*_KOIBITO_SELECT.
+ */
+const ROMANCE_FLAGS: Record<RomanceId, [number, number, number]> = {
+  priestess: [336, 342, 348],
+  empress: [337, 343, 349],
+  lovers: [338, 344, 350],
+  justice: [339, 345, 351],
+  strength: [340, 346, 352],
+  aeon: [341, 347, 353],
+};
+
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
 function indexOf(hay: Uint8Array, needle: Uint8Array, from = 0): number {
@@ -182,6 +199,11 @@ export function readSave(raw: Uint8Array): SaveInfo {
     chains.map(([id, [counter]]) => [id, Math.min(5, w(COUNTERS + counter))]),
   ) as SaveInfo['episodes'];
   const closedEpisodes = chains.filter(([, [, lock]]) => flag(FIELD_FLAGS, lock)).map(([id]) => id);
+  const romances = Object.entries(ROMANCE_FLAGS) as [RomanceId, [number, number, number]][];
+  const romanceOpen = romances
+    .filter(([, flags]) => flags.some((f) => flag(COMMUNITY_FLAGS, f)))
+    .map(([id]) => id);
+  const dating = romances.filter(([, [on]]) => flag(COMMUNITY_FLAGS, on)).map(([id]) => id);
   const stats = { academics: w(WORD.academics), charm: w(WORD.charm), courage: w(WORD.courage) };
 
   // The array is unlabelled, so refuse numbers the game could never produce.
@@ -214,5 +236,7 @@ export function readSave(raw: Uint8Array): SaveInfo {
     unusedSoftware,
     episodes,
     closedEpisodes,
+    romanceOpen,
+    dating,
   };
 }

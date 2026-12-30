@@ -5,6 +5,7 @@
 //   s = current game state, d = the day being played, i = that day's index, w = priority weights.
 import { CLASS_ANSWERS, LINK_ANSWERS } from './answers.ts';
 import { CHAIN, EPISODES, episodeOpen, type EpisodeId } from './episodes.ts';
+import { CHRISTMAS_EVE, ROMANCE, romanceScene, type RomanceId } from './romance.ts';
 import {
   ACTIVITIES,
   DAYS,
@@ -42,6 +43,8 @@ export interface Options {
   personas: boolean; // the player will carry matching Personas when asked
   reserved?: string[]; // daytime dates to leave free
   episodes?: EpisodeId[]; // Linked Episode chains to fit in
+  romance?: RomanceId; // everyone else stays a friend
+  christmas?: boolean; // spend Christmas Eve with them, which fills the whole day
 }
 
 export interface Answer {
@@ -56,6 +59,7 @@ export type Action =
   | { kind: 'boost'; link: LinkId; persona: boolean; where: 'shrine' | 'club' }
   | { kind: 'activity'; id: string; yen: number }
   | { kind: 'episode'; who: EpisodeId; number: number; effect: string; note?: string }
+  | { kind: 'date'; link: RomanceId }
   | { kind: 'tartarus' }
   | { kind: 'free' }
   | { kind: 'reserved' }
@@ -81,6 +85,8 @@ export interface Result {
   /** Episodes seen by the end, for the chains that were asked for. */
   episodes: Partial<Record<EpisodeId, number>>;
   missingEpisodes: number;
+  /** Whether the Christmas Eve date happens. Left out when it wasn't asked for or isn't possible. */
+  christmas?: boolean;
   spareDays: number;
   yen: number;
   stats: Record<Stat, number>;
@@ -94,6 +100,7 @@ export interface State {
   setups: Record<string, number>;
   done: Set<string>;
   exam: number;
+  romance?: RomanceId;
 }
 
 export type Weights = Record<string, number>;
@@ -101,7 +108,7 @@ export type Weights = Record<string, number>;
 const ACT = Object.fromEntries(ACTIVITIES.map((a) => [a.id, a])) as Record<string, Activity>;
 const SETUP_YEN: Partial<Record<LinkId, number[]>> = { devil: [20000, 10000, 10000] };
 
-export function initial(start: Start): State {
+export function initial(start: Start, romance?: RomanceId): State {
   const s: State = {
     rank: {},
     points: {},
@@ -109,6 +116,7 @@ export function initial(start: Start): State {
     setups: {},
     done: new Set(start.done),
     exam: start.examBonus ?? 1,
+    romance,
   };
   for (const l of LINKS) {
     const have = start.links[l.id];
@@ -157,10 +165,11 @@ export function rankUp(s: State, id: LinkId, personas: boolean): boolean {
   const from = s.rank[id];
   const m = multiplier(s, id);
   const need = pointsNeeded(id, from + 1);
-  const plain = answerPoints(id, from, m);
-  const persona =
-    personas && from > 0 && from < 9 && plain < need && answerPoints(id, from, m * 1.51) > plain;
-  s.points[id] = persona ? answerPoints(id, from, m * 1.51) : plain;
+  const romance = s.romance === id;
+  const plain = answerPoints(id, from, m, romance);
+  const boosted = answerPoints(id, from, m * 1.51, romance);
+  const persona = personas && from > 0 && from < 9 && plain < need && boosted > plain;
+  s.points[id] = persona ? boosted : plain;
   s.rank[id] = from + 1;
   return persona;
 }
@@ -185,6 +194,7 @@ for (const l of LINKS) {
   const a = (openLeft[l.id] = new Array(N + 1).fill(0));
   for (let i = N - 1; i >= 0; i--) a[i] = a[i + 1] + (DAYS[i].open.has(l.id) ? 1 : 0);
 }
+const CHRISTMAS = INDEX[CHRISTMAS_EVE];
 const nextMoon = DAYS.map((d) => FULL_MOONS.findIndex((m) => m >= d.date));
 const tartarusLeft = DAYS.map((_, i) => {
   let n = 0;
@@ -248,24 +258,25 @@ function demand(s: State, i: number, w: Weights): Record<Stat, number> {
 }
 
 const visitCache = new Map<string, number>();
-/** Slots still needed to reach rank 10, counting trips spent only on points. */
-function visitsLeft(s: State, id: LinkId, personas: boolean): number {
-  if (id === 'devil' || id === 'sun') return 10 - s.rank[id];
+/** Slots still needed to reach a rank, counting trips spent only on points. */
+function visitsLeft(s: State, id: LinkId, personas: boolean, target = 10): number {
+  if (id === 'devil' || id === 'sun') return target - s.rank[id];
   const m = multiplier(s, id);
-  const key = `${id}|${s.rank[id]}|${s.points[id]}|${m}|${personas}`;
+  const romance = s.romance === id;
+  const key = `${id}|${s.rank[id]}|${s.points[id]}|${m}|${personas}|${romance}|${target}`;
   const hit = visitCache.get(key);
   if (hit !== undefined) return hit;
   let n = 0,
     rank = s.rank[id],
     pts = s.points[id];
   const best = personas ? m * 1.51 : m;
-  while (rank < 10) {
+  while (rank < target) {
     const need = pointsNeeded(id, rank);
     while (pts < need) {
       pts += Math.floor(10 * best);
       n++;
     }
-    pts = answerPoints(id, rank, best);
+    pts = answerPoints(id, rank, best, romance);
     rank++;
     n++;
   }
@@ -304,7 +315,7 @@ const UNLOCKS: Partial<Record<LinkId, [number, LinkId][]>> = {
 };
 
 export function run(start: Start, opt: Options, w: Weights, record = false): Result {
-  const s = initial(start);
+  const s = initial(start, opt.romance);
   const first = INDEX[start.date];
   if (first === undefined)
     throw new Error('The save date is outside the part of the game this planner covers.');
@@ -324,6 +335,17 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   let skippedClimbs = 0;
   let climbed = false; // whether the plan spent the previous night in Tartarus
 
+  // Christmas Eve, if it's wanted and still ahead with its afternoon free.
+  const partner = opt.christmas && opt.romance ? ROMANCE[opt.romance] : undefined;
+  const dateRank =
+    partner?.christmasRank && (first < CHRISTMAS || (first === CHRISTMAS && start.next === 'day'))
+      ? partner.christmasRank
+      : undefined;
+  let christmas = dateRank === undefined ? undefined : false;
+  /** Days left in a look-ahead table, not counting Christmas Eve when it's taken. */
+  const daysLeft = (left: number[], i: number) =>
+    left[i] - (dateRank !== undefined && i <= CHRISTMAS ? left[CHRISTMAS] - left[CHRISTMAS + 1] : 0);
+
   /** The most pressing Linked Episode for this slot. A score of Infinity means now or never. */
   const pickEpisode = (d: Day, i: number, slot: 'day' | 'evening') => {
     let who: EpisodeId | undefined,
@@ -336,7 +358,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       // Later episodes need days of their own, so look down the chain for the tightest one.
       let spare = Infinity;
       for (let k = n; k < c.episodes.length; k++)
-        if (!c.episodes[k].free) spare = Math.min(spare, episodeLeft[id][k][i] - (k - n + 1));
+        if (!c.episodes[k].free) spare = Math.min(spare, daysLeft(episodeLeft[id][k], i) - (k - n + 1));
       const v = spare <= 0 ? Infinity : (2 * w.episode) / spare;
       if (v > top) {
         top = v;
@@ -354,8 +376,13 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   };
 
   const urgency = (id: LinkId, i: number): number => {
-    const left = Math.max(1, openLeft[id][i]);
+    const left = Math.max(1, daysLeft(openLeft[id], i));
     let u = Math.pow(visitsLeft(s, id, opt.personas) / left, w.power);
+    // A Christmas Eve date is an earlier deadline for one link.
+    if (id === partner?.id && dateRank !== undefined && i < CHRISTMAS && s.rank[id] < dateRank) {
+      const before = Math.max(1, openLeft[id][i] - openLeft[id][CHRISTMAS]);
+      u = Math.max(u, Math.pow(visitsLeft(s, id, opt.personas, dateRank) / before, w.power));
+    }
     for (const [rank, other] of UNLOCKS[id] ?? [])
       if (s.rank[id] < rank && s.rank[other] < 10)
         u += (0.8 * w[other] * (10 - s.rank[other])) / Math.max(1, openLeft[other][i]);
@@ -428,8 +455,12 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       };
     };
 
+    const onDate = i === CHRISTMAS && dateRank !== undefined && s.rank[partner!.id] >= dateRank;
+    if (onDate) christmas = true;
+
     // Daytime
-    if (!today || start.next === 'day') {
+    if (onDate) out.day = { kind: 'date', link: partner!.id };
+    else if (!today || start.next === 'day') {
       if (d.dayBlocked) out.day = { kind: 'story', text: d.dayBlocked };
       else {
         setups('day');
@@ -476,11 +507,14 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     }
 
     // Evening
-    if (d.eveningBlocked) out.evening = { kind: 'story', text: d.dayBlocked ?? 'Story' };
+    if (onDate) out.evening = { kind: 'date', link: partner!.id };
+    else if (d.eveningBlocked) out.evening = { kind: 'story', text: d.dayBlocked ?? 'Story' };
     else {
       setups('evening');
       const episode = pickEpisode(d, i, 'evening');
-      const mustClimb = quota > 0 && d.tartarus && tartarusLeft[i] <= quota;
+      const nightTaken =
+        dateRank !== undefined && i < CHRISTMAS && nextMoon[i] === nextMoon[CHRISTMAS] ? 1 : 0;
+      const mustClimb = quota > 0 && d.tartarus && tartarusLeft[i] - nightTaken <= quota;
       let best: LinkId | undefined,
         bestAct: Activity | undefined,
         top = 0;
@@ -545,9 +579,10 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   const untouched = LINKS.filter((l) => s.rank[l.id] < 10).length;
   let missingEpisodes = 0;
   for (const id of opt.episodes ?? []) missingEpisodes += CHAIN[id].episodes.length - seen[id]!;
-  // Links come first: one lost rank always costs more than one lost episode.
+  // Links come first: one lost rank always costs more than one lost episode or date.
   const score =
     -missingEpisodes * 60 -
+    (christmas === false ? 60 : 0) -
     skippedClimbs * 30 -
     missing * 100 -
     untouched * 20 +
@@ -561,6 +596,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     missing,
     episodes: seen,
     missingEpisodes,
+    ...(christmas !== undefined && { christmas }),
     spareDays,
     yen: spent,
     stats: s.stats,
@@ -569,13 +605,14 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
 }
 
 /** Adds what to say to a finished plan. For links: one list per question, any entry in it is fine. */
-function addAnswers(result: Result): Result {
+function addAnswers(result: Result, romance?: RomanceId): Result {
   for (const d of result.days) {
     const inClass = CLASS_ANSWERS[d.date];
     if (inClass && d.day) d.classAnswer = { option: inClass[0], text: inClass[1] };
     for (const a of [d.day, d.evening]) {
       if (a?.kind !== 'rank') continue;
-      const questions = LINK_ANSWERS[a.link]?.[a.to - 1] ?? [];
+      const special = a.link === romance ? romanceScene(a.link, a.to - 1) : undefined;
+      const questions = special ?? LINK_ANSWERS[a.link]?.[a.to - 1] ?? [];
       a.answers = questions.map((q) =>
         q.map(([option, text, points, why]) => ({ option, text, points, ...(why && { why }) })),
       );
@@ -643,5 +680,5 @@ export function search(
       onProgress((now - t0) / ms, best);
     }
   }
-  return { result: addAnswers(run(start, opt, bestW, true)), tried };
+  return { result: addAnswers(run(start, opt, bestW, true), opt.romance), tried };
 }

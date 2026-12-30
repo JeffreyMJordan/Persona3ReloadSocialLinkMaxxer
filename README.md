@@ -23,6 +23,7 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 | `src/rules.ts`, `src/points.ts` | Calendar, availability, unlock steps, activities, point thresholds |
 | `src/episodes.ts` | Linked Episode windows and effects |
 | `src/answers.ts` | Best choices for link scenes, class questions and exams |
+| `src/romance.ts` | Romance routes, their answers, and the Christmas Eve date |
 | `src/engine.ts` | Plays the calendar forward and searches for a better route |
 | `src/describe.ts`, `src/modplan.ts` | Wording, and the plan file for the mod |
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
@@ -89,6 +90,8 @@ A complete route is a real route under these rules. A failed search is not proof
 - `day.answers` or `evening.answers` on a rank-up: one list per question. Any entry in a question's list is equally good.
   `option` counts from the top, and `why` marks choices that matter for something other than points.
 
+A Christmas Eve date appears as `kind: "date"` in both slots.
+
 Ticked Linked Episodes appear as `kind: "episode"`, or in `freeEpisodes` when they don't use up a time slot.
 
 Questions where every option is equal are left out. An empty list means anything works.
@@ -103,7 +106,9 @@ Questions where every option is equal are left out. An empty list means anything
 - Matching Personas are requested but not checked against your stock or level.
 - Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.
 - Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
-- It assumes the best answer in every scene, on the friendship path. A few romance answers give different points.
+- It assumes the best answer in every scene. You can pick one romance; everyone else gets the friendship answers.
+- Romance flags are read by name from the modding community's list, but haven't been tested on a save with a romance in it. So the page warns about a missed romance instead of blocking it.
+- Romance answers come from p3Reload and haven't been checked in game. The Christmas Eve ranks (9 for Yukari, Fuuka and Mitsuru, 10 for Yuko and Chihiro) come from one GameFAQs guide.
 - Episode Aigis saves are not supported. Only Steam saves have been tested.
 
 After any surprise, save in game and load the new file.

@@ -8,6 +8,7 @@ self.onmessage = (e: MessageEvent<{ start: Start; opt: Options; ms: number }>) =
         progress,
         missing: best.missing,
         missingEpisodes: best.missingEpisodes,
+        christmas: best.christmas,
       }),
     );
     self.postMessage({ type: 'done', result, tried });

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
 import { modPlan } from '../src/modplan.ts';
+import { CHRISTMAS_EVE, ROMANCES, ROMANCE_ANSWERS, type RomanceId } from '../src/romance.ts';
 import { LINK_ANSWERS } from '../src/answers.ts';
 import {
   ACTIVITIES,
@@ -174,7 +175,8 @@ test('late starts are reported as incomplete, not as success', () => {
 
 test("Mr. Edogawa's medicine is only planned on school days after a Tartarus night", () => {
   const medicine = (p: PlanDay) => p.auto.some((x) => x.includes('Edogawa'));
-  const { days } = search(fresh, { tartarusPerMoon: 2, personas: true }, 300).result;
+  // Fixed priorities, because some good routes never need the medicine.
+  const { days } = run(fresh, { tartarusPerMoon: 5, personas: true }, defaultWeights(), true);
   assert.ok(days.some(medicine));
   days.forEach((p, i) => {
     const d = DAYS.find((x) => x.date === p.date)!;
@@ -206,6 +208,64 @@ test('listed answers add up to the points the solver counts on', () => {
         answerPoints(id as LinkId, Number(rank), 1),
         `${id} ${rank}`,
       );
+});
+
+test('romance answers mark each fork and add up to the points used', () => {
+  for (const { id, forks } of ROMANCES) {
+    const marked = Object.entries(ROMANCE_ANSWERS[id])
+      .filter(([, qs]) => qs.flat().some((c) => /romance$/.test(c[3] ?? '')))
+      .map(([rank]) => Number(rank));
+    assert.deepEqual(marked, [...forks, 8], id);
+    for (const [rank, questions] of Object.entries(ROMANCE_ANSWERS[id]))
+      assert.equal(
+        questions.reduce((n, q) => n + q[0][2], 0),
+        answerPoints(id, Number(rank), 1, true),
+        `${id} ${rank}`,
+      );
+  }
+});
+test('every romance fits beside every link, with its date and only its own romance answers', () => {
+  for (const { id, christmasRank } of ROMANCES) {
+    const opt = { tartarusPerMoon: 2, personas: true, romance: id, christmas: true };
+    const { result } = search(fresh, opt, 2500);
+    assert.equal(result.missing, 0, id);
+    assert.equal(result.christmas, christmasRank ? true : undefined, id);
+    let rank = 0;
+    for (const d of result.days)
+      for (const a of [d.day, d.evening]) {
+        if (a?.kind === 'date') {
+          assert.equal(d.date, CHRISTMAS_EVE);
+          assert.equal(a.link, id);
+          assert.ok(rank >= christmasRank!, `${id} is only rank ${rank}`);
+        }
+        if (a?.kind !== 'rank') continue;
+        if (a.link === id) rank = a.to;
+        const whys = a.answers!.flat().map((x) => x.why ?? '');
+        assert.ok(!whys.some((x) => (a.link === id ? /friendship/ : /romance/).test(x)), `${id} ${a.link}`);
+      }
+    const eve = result.days.find((d) => d.date === CHRISTMAS_EVE)!;
+    if (christmasRank) assert.ok(eve.day?.kind === 'date' && eve.evening?.kind === 'date');
+  }
+});
+test('no date unless asked for, or when the rank is out of reach', () => {
+  const opt = { tartarusPerMoon: 1, personas: true, romance: 'empress' as RomanceId };
+  const without = run(fresh, opt, defaultWeights(), true);
+  assert.equal(without.christmas, undefined);
+  assert.ok(without.days.every((d) => d.day?.kind !== 'date'));
+  const late = { ...fresh, date: '2009-12-20', stats: { academics: 230, charm: 100, courage: 80 } };
+  const missed = run(late, { ...opt, christmas: true }, defaultWeights(), true);
+  assert.equal(missed.christmas, false);
+  assert.ok(missed.days.every((d) => d.day?.kind !== 'date'));
+  const after = run({ ...late, date: '2009-12-25' }, { ...opt, christmas: true }, defaultWeights());
+  assert.equal(after.christmas, undefined);
+});
+test('reads romance flags from the save', () => {
+  const words: Record<number, number> = {};
+  for (const id of [337, 346, 350, 353]) words[103 + (id >>> 5)] |= 1 << (id & 31);
+  const s = readSave(fakeSave(words));
+  assert.deepEqual(s.dating, ['empress']);
+  assert.deepEqual(s.romanceOpen.sort(), ['aeon', 'empress', 'lovers', 'strength']);
+  assert.deepEqual(readSave(fakeSave({ 5306: 1 })).romanceOpen, []);
 });
 
 test('ticked Linked Episodes run in order, inside their windows, alongside every link', () => {

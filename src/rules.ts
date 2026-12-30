@@ -1,5 +1,6 @@
 // Everything the planner believes about the game lives here and in points.ts.
 import { POINTS } from './points.ts';
+import { romancePoints } from './romance.ts';
 
 export type Stat = 'academics' | 'charm' | 'courage';
 export type LinkId =
@@ -343,8 +344,11 @@ export const STORY_LINKS: { id: LinkId; name: string }[] = [
 
 /** Points needed before the rank-up from `rank` can happen. Sun and Devil never need any. */
 export const pointsNeeded = (id: LinkId, rank: number) => (rank === 0 ? 0 : (POINTS[id]?.[rank - 1][0] ?? 0));
-export const answerPoints = (id: LinkId, rank: number, mult: number) =>
-  (POINTS[id]?.[rank][1] ?? []).reduce((sum, p) => sum + Math.floor(p * mult), 0);
+export const answerPoints = (id: LinkId, rank: number, mult: number, romance = false) =>
+  ((romance && romancePoints(id, rank)) || (POINTS[id]?.[rank][1] ?? [])).reduce(
+    (sum, p) => sum + Math.floor(p * mult),
+    0,
+  );
 
 export interface Activity {
   id: string;

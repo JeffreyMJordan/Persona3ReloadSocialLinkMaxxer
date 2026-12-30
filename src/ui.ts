@@ -12,6 +12,7 @@ import {
   tier,
   type LinkId,
 } from './rules.ts';
+import { CHRISTMAS_EVE, CONFESSION, ROMANCE, ROMANCES, type RomanceId } from './romance.ts';
 import { readSave, SaveError, type SaveInfo } from './save.ts';
 
 import { bring, describe, extras, yen } from './describe.ts';
@@ -98,6 +99,8 @@ function show(s: SaveInfo) {
 
   listSoftware(save);
   listEpisodes(save);
+  if (save.dating.length === 1) $<HTMLSelectElement>('romance').value = save.dating[0];
+  showRomance();
 
   // Night is the free evening slot. Midnight and Shadow come after it.
   const z = save.timeOfDay;
@@ -128,6 +131,32 @@ function listSoftware(s: SaveInfo) {
     box.append(label);
   }
 }
+
+for (const r of ROMANCES)
+  $<HTMLSelectElement>('romance').add(new Option(`${RULE[r.id].name} (${RULE[r.id].arcana})`, r.id));
+
+const romanceWanted = () => ($<HTMLSelectElement>('romance').value || undefined) as RomanceId | undefined;
+const christmasPossible = (id: RomanceId | undefined, s: SaveInfo) =>
+  !!id && !!ROMANCE[id].christmasRank && s.date <= CHRISTMAS_EVE;
+
+/** Shows the Christmas option, and warns if the save looks like the romance was already turned down. */
+function showRomance() {
+  if (!save) return;
+  const id = romanceWanted();
+  $('christmasRow').hidden = !christmasPossible(id, save);
+  const note = $('romanceNote');
+  note.textContent = '';
+  if (id && !save.dating.includes(id)) {
+    const { rank } = save.links[id];
+    const name = RULE[id].name;
+    if (rank > CONFESSION)
+      note.textContent = `This save doesn't show you dating ${name}, and the confession at rank 9 has passed. You may need an older save.`;
+    else if (rank > ROMANCE[id].forks[0] && !save.romanceOpen.includes(id))
+      note.textContent = `This save doesn't show the earlier answer that opens the romance with ${name}. If you gave a friendly answer, you may need an older save.`;
+  }
+  note.hidden = !note.textContent;
+}
+$('romance').addEventListener('change', showRomance);
 
 /** Why a chain can't be finished from this save, if it can't. */
 function episodeProblem(c: EpisodeChain, s: SaveInfo): string | undefined {
@@ -221,6 +250,8 @@ function solve(ev: Event) {
     personas: $<HTMLInputElement>('personas').checked,
     reserved,
     episodes: episodesWanted(),
+    romance: romanceWanted(),
+    christmas: christmasPossible(romanceWanted(), save) && $<HTMLInputElement>('christmas').checked,
   };
   const btn = $<HTMLButtonElement>('run');
   const bar = $<HTMLProgressElement>('progress');
@@ -245,7 +276,9 @@ function solve(ev: Event) {
         ? `Best so far misses ${m.missing} ranks`
         : m.missingEpisodes
           ? `Links all fit, ${m.missingEpisodes} episodes don't yet`
-          : 'Found a full route, making it safer';
+          : m.christmas === false
+            ? "Links all fit, the Christmas Eve date doesn't yet"
+            : 'Found a full route, making it safer';
     } else if (m.type === 'error') finish(m.message);
     else {
       plan = m.result;
@@ -300,6 +333,16 @@ function render(r: Result, opt: Options) {
         : `${early} afternoon${early === 1 ? '' : 's'} left over before December 19, and ${r.spareDays - early} after, in this route${opt.personas ? '' : ', without ever needing a matching Persona'}.`,
     ),
   );
+  if (opt.romance) {
+    const { name } = RULE[opt.romance];
+    const date =
+      r.christmas === undefined
+        ? ''
+        : r.christmas
+          ? ' You spend Christmas Eve together.'
+          : ` The Christmas Eve date doesn't fit, because it needs rank ${ROMANCE[opt.romance].christmasRank} by then. Try a longer search.`;
+    v.append(el('p', `Romance answers for ${name}, friendship answers for everyone else.${date}`));
+  }
   if (opt.episodes?.length) {
     const lost = opt.episodes.filter((id) => r.episodes[id]! < 5);
     v.append(
@@ -420,6 +463,8 @@ $('blank').addEventListener('click', () => {
     unusedSoftware: [],
     episodes: { junpei: 0, akihiko: 0, koromaru: 0, ken: 0, shinjiro: 0, ryoji: 0 },
     closedEpisodes: [],
+    romanceOpen: [],
+    dating: [],
   });
 });
 function download(name: string, type: string, text: string) {

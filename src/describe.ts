@@ -43,6 +43,8 @@ export function describe(a: Action | undefined): {
         title: `${CHAIN[a.who].name}, Linked Episode ${a.number}`,
         note: a.note ? `${a.effect} (${a.note})` : a.effect,
       };
+    case 'date':
+      return { title: `Christmas Eve with ${RULE[a.link].name}`, note: 'Say yes when she invites you out' };
     case 'tartarus':
       return { title: 'Tartarus', note: 'Climb and earn yen' };
     case 'reserved':

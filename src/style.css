@@ -421,3 +421,8 @@ footer p {
   flex-wrap: wrap;
   gap: 0 1.2rem;
 }
+fieldset .note {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--bad);
+}
