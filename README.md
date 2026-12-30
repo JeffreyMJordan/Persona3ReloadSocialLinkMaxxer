@@ -2,7 +2,7 @@
 
 Reads a Persona 3 Reload save in the browser and works out a day-by-day route to max every Social Link from that point. There is no server, and saves are never uploaded or modified.
 
-[Try here](https://jeffreymjordan.github.io/persona3reloadsociallinkmaxxer/)
+[Try here](https://jeffreymjordan.github.io/Persona3ReloadSocialLinkMaxxer/)
 
 ## Run it
 
