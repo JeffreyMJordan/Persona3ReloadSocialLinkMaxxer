@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canRank, initial, run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
+import { canCarry, MOON_LEVELS, WEAKEST } from '../src/arcana.ts';
+import { bring, personaList } from '../src/describe.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
 import { POINTS } from '../src/points.ts';
 import { modPlan } from '../src/modplan.ts';
@@ -23,6 +25,7 @@ const fresh: Start = {
   date: '2009-04-21',
   next: 'day',
   yen: 5000,
+  level: 1,
   stats: { academics: 0, charm: 0, courage: 0 },
   links: {},
 };
@@ -351,4 +354,55 @@ test('the mod plan file is plain ASCII with one block per day', () => {
   assert.doesNotMatch(text, /, yen|\ba [AEIOU]\w+ Persona/);
   assert.match(text, /\d yen, /);
   assert.match(text, /@2009-05-06\nT Wed, May 6\nC "A pantograph"/);
+});
+
+test('only asks for a Persona the player could have by then', () => {
+  const opt = { tartarusPerMoon: 2, personas: true };
+  const { result } = search(fresh, opt, 1500);
+  let asked = 0;
+  for (const p of result.days)
+    for (const a of [p.day, p.evening])
+      if ((a?.kind === 'rank' || a?.kind === 'boost') && a.persona) {
+        asked++;
+        assert.ok(p.level >= WEAKEST[a.link]!.level, `${p.date} ${a.link} at level ${p.level}`);
+      }
+  assert.ok(asked > 0);
+  for (let i = 1; i < result.days.length; i++) assert.ok(result.days[i].level >= result.days[i - 1].level);
+  assert.ok(result.days.at(-1)!.level <= MOON_LEVELS.at(-1)!);
+});
+test('a Persona already in stock counts at any level', () => {
+  assert.equal(canCarry('moon', 12), false);
+  assert.equal(canCarry('moon', 14), true);
+  assert.equal(canCarry('moon', 12, new Set<LinkId>(['moon'])), true);
+  // Only Nozomi left, at rank 4 with rank 5 ready, as on May 16.
+  const start: Start = {
+    ...fresh,
+    date: '2009-05-16',
+    level: 12,
+    links: {
+      ...Object.fromEntries(LINKS.map((l) => [l.id, { rank: 10, points: 0 }])),
+      moon: { rank: 4, points: 15 },
+    },
+  };
+  const moonAt = (s: Start, before: string) =>
+    run(s, { tartarusPerMoon: 0, personas: true }, defaultWeights(), true).days.some(
+      (d) => d.date < before && d.day?.kind === 'rank' && d.day.link === 'moon' && d.day.persona,
+    );
+  assert.equal(moonAt(start, '2009-06-08'), false);
+  assert.equal(moonAt({ ...start, held: ['moon'] }, '2009-06-08'), true);
+});
+test('reads which arcana are in stock', () => {
+  // Gurulu in slot 1, Orpheus in slot 2, and an unused slot that still names Angel.
+  const s = readSave(fakeSave({ 13090: (85 << 16) | 1, 13102: (64 << 16) | 1, 13114: 56 << 16 }));
+  assert.deepEqual(s.held, ['moon']);
+});
+test('lists each arcana once, from the first day it is needed', () => {
+  const { days } = run(fresh, { tartarusPerMoon: 2, personas: true }, defaultWeights(), true);
+  const list = personaList(days);
+  assert.equal(new Set(list.map((x) => x.link)).size, list.length);
+  assert.deepEqual(
+    list.map((x) => x.date),
+    list.map((x) => x.date).sort(),
+  );
+  assert.equal(bring('moon'), 'Bring a Moon Persona (lowest: Gurulu, level 14)');
 });

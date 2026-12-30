@@ -3,6 +3,7 @@
 // Reading order: `run` plays one whole route, day by day. `search` calls it thousands of times with
 // different priorities and keeps the best. Short names used throughout:
 //   s = current game state, d = the day being played, i = that day's index, w = priority weights.
+import { canCarry, MOON_LEVELS } from './arcana.ts';
 import { CLASS_ANSWERS, LINK_ANSWERS } from './answers.ts';
 import { CHAIN, EPISODES, episodeOpen, type EpisodeId } from './episodes.ts';
 import { CHRISTMAS_EVE, ROMANCE, romanceScene, type RomanceId } from './romance.ts';
@@ -31,6 +32,8 @@ export interface Start {
   /** What is still free on the save's own date. */
   next: 'day' | 'evening' | 'tomorrow';
   yen: number;
+  level: number; // the player's own level, which limits what can be fused
+  held?: LinkId[]; // arcana of the Personas already in stock
   stats: Record<Stat, number>;
   links: Partial<Record<LinkId, { rank: number; points: number }>>;
   setups?: Partial<Record<LinkId, number>>; // introduction steps already done
@@ -40,7 +43,7 @@ export interface Start {
 }
 export interface Options {
   tartarusPerMoon: number;
-  personas: boolean; // the player will carry matching Personas when asked
+  personas: boolean; // the player will carry matching Personas when asked, once their level allows it
   reserved?: string[]; // daytime dates to leave free
   episodes?: EpisodeId[]; // Linked Episode chains to fit in
   romance?: RomanceId; // everyone else stays a friend
@@ -75,6 +78,8 @@ export interface PlanDay {
   freeEpisodes?: { who: EpisodeId; number: number; effect: string; note?: string }[];
   day?: Action;
   evening?: Action;
+  /** Player level this plan counts on for the day. */
+  level: number;
   stats: Record<Stat, number>;
 }
 export interface Result {
@@ -165,22 +170,29 @@ function finish(s: State, d: Day, a: Activity, evening: boolean) {
   if (!a.regularOn || (evening && a.regularOn.includes(d.weekday))) s.done.add(a.id);
 }
 
+/** Whether a matching Persona would earn points that matter on this visit. */
+const wantsPersona = (s: State, id: LinkId) => {
+  const m = multiplier(s, id);
+  if (s.points[id] < pointsNeeded(id, s.rank[id]))
+    return Math.floor(10 * m) < pointsNeeded(id, s.rank[id]) - s.points[id];
+  const from = s.rank[id];
+  return from > 0 && from < 9 && answerPoints(id, from, m, s.romance === id) < pointsNeeded(id, from + 1);
+};
+
 export function rankUp(s: State, id: LinkId, personas: boolean): boolean {
   const from = s.rank[id];
   const m = multiplier(s, id);
-  const need = pointsNeeded(id, from + 1);
   const romance = s.romance === id;
   const plain = answerPoints(id, from, m, romance);
   const boosted = answerPoints(id, from, m * 1.51, romance);
-  const persona = personas && from > 0 && from < 9 && plain < need && boosted > plain;
+  const persona = personas && wantsPersona(s, id) && boosted > plain;
   s.points[id] = persona ? boosted : plain;
   s.rank[id] = from + 1;
   return persona;
 }
 export function boost(s: State, id: LinkId, personas: boolean): boolean {
   const m = multiplier(s, id);
-  const gap = pointsNeeded(id, s.rank[id]) - s.points[id];
-  const persona = personas && Math.floor(10 * m) < gap;
+  const persona = personas && wantsPersona(s, id);
   s.points[id] += Math.floor(10 * m * (persona ? 1.51 : 1));
   return persona;
 }
@@ -305,6 +317,7 @@ export const WEIGHT_KEYS = [
   'tartarus',
   'thrift',
   'episode',
+  'wait',
 ];
 export const defaultWeights = (): Weights => ({
   ...Object.fromEntries(WEIGHT_KEYS.map((k) => [k, 1])),
@@ -312,6 +325,7 @@ export const defaultWeights = (): Weights => ({
   tartarus: 0.2,
   boost: 0.6,
   thrift: 0.3,
+  wait: 0.7,
 });
 
 const UNLOCKS: Partial<Record<LinkId, [number, LinkId][]>> = {
@@ -341,6 +355,11 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
   const history: Record<string, number> = {};
   const reserved = new Set(opt.reserved);
   let slack = 0;
+  const held = new Set(start.held);
+  // Tartarus nights carry the level toward what the next full moon calls for.
+  let level = start.level,
+    levelBefore = level; // at the start of this full moon's stretch
+  const carries = (id: LinkId) => opt.personas && canCarry(id, level, held);
   const seen: Partial<Record<EpisodeId, number>> = {};
   for (const id of opt.episodes ?? []) seen[id] = start.episodes?.[id] ?? 0;
   let skippedClimbs = 0;
@@ -397,6 +416,8 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     for (const [rank, other] of UNLOCKS[id] ?? [])
       if (s.rank[id] < rank && s.rank[other] < 10)
         u += (0.8 * w[other] * (10 - s.rank[other])) / Math.max(1, openLeft[other][i]);
+    // Going without a Persona that would help is worth putting off, by an amount the search decides.
+    if (opt.personas && !carries(id) && wantsPersona(s, id)) u *= Math.min(1, w.wait);
     return w[id] * u;
   };
   const pay = (yen: number) => {
@@ -409,11 +430,16 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     const today = i === first;
     if (today && start.next === 'tomorrow') continue;
     if (nextMoon[i] !== moon) {
+      if (i > first) {
+        skippedClimbs += quota;
+        // The full moon boss is beaten, so assume its recommended level by now.
+        if (moon >= 0) level = Math.max(level, MOON_LEVELS[moon]);
+        levelBefore = level;
+      }
       moon = nextMoon[i];
-      if (i > first) skippedClimbs += quota;
       quota = opt.tartarusPerMoon;
     }
-    const out: PlanDay = { date: d.date, auto: [], setups: [], stats: s.stats };
+    const out: PlanDay = { date: d.date, auto: [], setups: [], level: Math.floor(level), stats: s.stats };
 
     if (!today) {
       const exam = EXAM_RESULTS[d.date];
@@ -452,7 +478,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
     };
     const act = (id: LinkId, evening: boolean): Action => {
       if (canRank(s, d, id, sameDay)) {
-        const persona = rankUp(s, id, opt.personas);
+        const persona = rankUp(s, id, carries(id));
         if (s.rank[id] === 10) {
           finished[id] = d.date;
           slack += Math.min(4, openLeft[id][i + 1]) / 4;
@@ -462,7 +488,7 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       return {
         kind: 'boost',
         link: id,
-        persona: boost(s, id, opt.personas),
+        persona: boost(s, id, carries(id)),
         where: evening ? 'club' : 'shrine',
       };
     };
@@ -557,6 +583,8 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
       if (watchNow) out.evening = watch(episode.who!);
       else if (climb) {
         quota--;
+        const gap = Math.max(0, MOON_LEVELS[moon] - levelBefore);
+        level = Math.max(level, levelBefore + gap * (1 - quota / opt.tartarusPerMoon));
         funded = true;
         out.evening = { kind: 'tartarus' };
       } else if (bestAct) {

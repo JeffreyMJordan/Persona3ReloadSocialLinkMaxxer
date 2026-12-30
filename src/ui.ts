@@ -15,7 +15,8 @@ import {
 import { CHRISTMAS_EVE, CONFESSION, ROMANCE, ROMANCES, type RomanceId } from './romance.ts';
 import { readSave, SaveError, type SaveInfo } from './save.ts';
 
-import { bring, describe, extras, yen } from './describe.ts';
+import { WEAKEST } from './arcana.ts';
+import { bring, describe, extras, personaList, yen } from './describe.ts';
 import { modPlan } from './modplan.ts';
 import { startWorker } from './spawn.ts';
 
@@ -86,6 +87,10 @@ function show(s: SaveInfo) {
   );
   if (!have.length) p.textContent = 'No Social Links yet.';
   box.append(p);
+  if (save.held.length)
+    box.append(
+      el('p', `Persona arcana in stock: ${save.held.map((id) => RULE[id].arcana).join(', ')}`, 'links'),
+    );
 
   const met = LINKS.filter((l) => l.setup && save!.links[l.id].rank === 0 && (save!.setups[l.id] ?? 0) > 0);
   if (met.length)
@@ -238,6 +243,8 @@ function solve(ev: Event) {
     date: save.date,
     next: $<HTMLSelectElement>('next').value as Start['next'],
     yen: save.yen,
+    level: save.playerLevel,
+    held: save.held,
     stats: save.stats,
     links: save.links,
     setups: save.setups,
@@ -433,9 +440,41 @@ function render(r: Result, opt: Options) {
     );
     f.append(li);
   }
+  listPersonas(r, opt);
   $('plan').scrollIntoView({
     behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
   });
+}
+
+/** What to fuse or keep, and by when, with the levels the plan counts on. */
+function listPersonas(r: Result, opt: Options) {
+  const wanted = personaList(r.days);
+  $('personaPlan').hidden = !opt.personas || !wanted.length;
+  $('fuse').replaceChildren(
+    ...wanted.map(({ link, date }) => {
+      const li = el('li');
+      const w = WEAKEST[link];
+      const name = el('span', RULE[link].arcana);
+      name.append(
+        el(
+          'small',
+          save?.held.includes(link)
+            ? 'You have one. Keep it.'
+            : w
+              ? `${w.name}, level ${w.level}, or higher`
+              : '',
+        ),
+      );
+      li.append(name, el('span', short(date)));
+      return li;
+    }),
+  );
+  const moons = r.days
+    .filter((d) => FULL_MOONS.includes(d.date))
+    .map((d) => `${d.level} by ${short(d.date)}`);
+  $('levels').textContent = moons.length
+    ? `This counts on you reaching level ${moons.join(', ')}. If you fall behind, load a newer save.`
+    : '';
 }
 
 $<HTMLInputElement>('file').addEventListener('change', (e) => {
@@ -453,6 +492,7 @@ $('blank').addEventListener('click', () => {
     timeOfDay: 'AfterSchool',
     playerLevel: 1,
     playSeconds: 0,
+    held: [],
     yen: 5000,
     stats: { academics: 0, charm: 0, courage: 0 },
     links,

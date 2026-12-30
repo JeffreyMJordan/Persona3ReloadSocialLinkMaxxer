@@ -1,21 +1,23 @@
 // Turns plan entries into words. Shared by the page and the in-game mod's plan file.
+import { WEAKEST } from './arcana.ts';
 import { activityById, type Action, type PlanDay } from './engine.ts';
 import { CHAIN } from './episodes.ts';
-import { RULE, STATS } from './rules.ts';
+import { RULE, STATS, type LinkId } from './rules.ts';
 
 export const yen = (n: number) => `¥${n.toLocaleString('en-US')}`;
 
 export function describe(a: Action | undefined): {
   title: string;
   note: string;
-  persona?: string;
+  /** The link whose arcana to carry. */
+  persona?: LinkId;
   muted?: boolean;
 } {
   if (!a) return { title: 'Already spent', note: '', muted: true };
   switch (a.kind) {
     case 'rank': {
       const l = RULE[a.link];
-      return { title: `${l.name}, rank ${a.to}`, note: l.place, persona: a.persona ? l.arcana : undefined };
+      return { title: `${l.name}, rank ${a.to}`, note: l.place, persona: a.persona ? a.link : undefined };
     }
     case 'boost': {
       const l = RULE[a.link];
@@ -25,7 +27,7 @@ export function describe(a: Action | undefined): {
           a.where === 'shrine'
             ? 'Naganaki Shrine, adds points toward the next rank'
             : `${l.place}, adds points toward the next rank`,
-        persona: a.persona ? l.arcana : undefined,
+        persona: a.persona ? a.link : undefined,
       };
     }
     case 'activity': {
@@ -68,4 +70,19 @@ export const extras = (d: PlanDay) => [
   ),
 ];
 
-export const bring = (persona: string) => `Bring ${/^[AEIOU]/.test(persona) ? 'an' : 'a'} ${persona} Persona`;
+export function bring(id: LinkId): string {
+  const { arcana } = RULE[id];
+  const w = WEAKEST[id];
+  return `Bring ${/^[AEIOU]/.test(arcana) ? 'an' : 'a'} ${arcana} Persona${w ? ` (lowest: ${w.name}, level ${w.level})` : ''}`;
+}
+
+/** Every arcana the plan asks for, with the first date it's needed, soonest first. */
+export function personaList(days: PlanDay[]): { link: LinkId; date: string }[] {
+  const first = new Map<LinkId, string>();
+  for (const d of days)
+    for (const a of [d.day, d.evening]) {
+      const id = describe(a).persona;
+      if (id && !first.has(id)) first.set(id, d.date);
+    }
+  return [...first].map(([link, date]) => ({ link, date }));
+}

@@ -421,6 +421,17 @@ footer p {
   flex-wrap: wrap;
   gap: 0 1.2rem;
 }
+aside li small {
+  display: block;
+  color: var(--soft);
+}
+#personaPlan {
+  margin-top: 1.5rem;
+}
+aside .note {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
 fieldset .note {
   margin: 0;
   font-size: 0.9rem;

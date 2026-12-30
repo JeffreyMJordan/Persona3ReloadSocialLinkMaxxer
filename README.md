@@ -25,6 +25,7 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 | `src/rules.ts`, `src/points.ts` | Calendar, availability, unlock steps, activities, point thresholds |
 | `src/episodes.ts` | Linked Episode windows and effects |
 | `src/answers.ts` | Best choices for link scenes, class questions and exams |
+| `src/arcana.ts` | The weakest Persona of each arcana, and the level the plan expects you to have |
 | `src/romance.ts` | Romance routes, their answers, and the Christmas Eve date |
 | `src/engine.ts` | Plays the calendar forward and searches for a better route |
 | `src/describe.ts`, `src/modplan.ts` | Wording, and the plan file for the mod |
@@ -36,7 +37,7 @@ Each route comes from a set of priorities: how much each link matters, how early
               save file (date, stats, links, yen)
                              │
                              ▼
-┌─ OUTER: search() ── simulated annealing over ~34 weights ───┐
+┌─ OUTER: search() ── simulated annealing over ~35 weights ───┐
 │                                                             │
 │       ┌──────────────────────────────────┐                  │
 │  ┌───►│ nudge 1–5 weights at random      │                  │
@@ -78,6 +79,10 @@ Each route comes from a set of priorities: how much each link matters, how early
 
 The option scores in the inner box are only examples.
 
+A matching Persona gives extra points, but the game won't fuse one above your own level. So the plan only asks for an arcana
+once you should have reached its weakest Persona's level, or if one was in your stock when you saved. Before that, visits count without
+the bonus. How long to put off those visits is one more weight for the search. The page lists each arcana with the date you first need it.
+
 A complete route is a real route under these rules. A failed search is not proof that no route exists.
 
 ## The in-game mod
@@ -106,7 +111,8 @@ Questions where every option is equal are left out. An empty list means anything
 - Sunday invitations, film festival dates and dog walks also add link points. The plan doesn't use them, so treat them as a bonus.
 - Tartarus income varies, so costs are shown but not limited after the first Tartarus night.
 - Whether you were in Tartarus the night before the save, so Mr. Edogawa's medicine is only suggested after Tartarus nights in the plan itself.
-- Matching Personas are requested but not checked against your stock or level.
+- Your future level. The plan assumes your Tartarus nights bring you up to the level guides recommend for each full moon (10, 16, 24, 31, 39, 46, 54, then guesses of 61 and 68 for December, then 76). If you fall behind, load a newer save.
+- Whether you've fused a Persona away since the save, have a free slot for one, or can afford it.
 - Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.
 - Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
 - It assumes the best answer in every scene. You can pick one romance; everyone else gets the friendship answers.
