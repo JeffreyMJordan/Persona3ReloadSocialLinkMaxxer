@@ -71,8 +71,7 @@ Use `tar.exe`, not `Compress-Archive`: older versions of that write Windows-styl
 
 ## Dump the game's tables
 
-`P3RDump` is a separate, optional mod for checking the planner against the game. It only reads. It hasn't been run in the game yet,
-so save first.
+`P3RDump` is a separate, optional mod for checking the planner against the game. It only reads the game. The table dump works in game. The script copying hasn't been run there yet, so save first.
 
 1. Copy the `P3RDump` folder into `ue4ss\Mods`, beside `P3RToday`.
 2. Start the game and load a save. After about ten seconds it writes `dump-*.tsv` files into `ue4ss\Mods\P3RDump`. F9 writes them again.
@@ -85,4 +84,5 @@ so save first.
 | `dump-dates.tsv` | The game's calendar and holidays |
 | `dump-npc-layout.tsv` | Where Social Link characters stand, for loaded areas |
 | `dump-tables-loaded.tsv` | Every table in memory, to find anything still missing |
-| `dump-seen.tsv` | Which characters were present at each date, time and place you visited |
+| `dump-seen.tsv` | Characters loaded at each date, time and place you visited, and whether the game had them hidden |
+| `dump-script-*.bf` | The game's compiled scripts for places you visited, which switch characters on and off |

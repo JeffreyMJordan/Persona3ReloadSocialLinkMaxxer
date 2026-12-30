@@ -136,6 +136,31 @@ local function dump()
     return true
 end
 
+---------------------------------------------------------------- The game's scripts
+-- The daily schedule isn't in any table: scripts switch characters on and off. This copies each compiled script the
+-- game has loaded for a place, once, as dump-script-*.bf. AtlusScriptCompiler can turn those into readable text.
+local MAX_BYTES = 600000
+local copied = {}
+local function scripts()
+    for _, asset in ipairs(FindAllOf("BfAsset") or {}) do
+        local name = valid(asset) and fullName(asset) or "?"
+        if name ~= "?" and not copied[name] then
+            copied[name] = true
+            local size = #asset.mBuf
+            if size > 0 and size <= MAX_BYTES then
+                local bytes = {}
+                asset.mBuf:ForEach(function(index, element) bytes[index] = string.char(element:get() % 256) end)
+                local short = name:match("([%w_]+)%.[%w_]+$") or tostring(size)
+                local file = io.open(MOD_DIR .. "dump-script-" .. short .. ".bf", "wb")
+                if file then file:write(table.concat(bytes)); file:close() end
+                log(string.format("Copied script %s (%d bytes)", name, size))
+                return -- one per pass, so the game doesn't stall
+            end
+            log(string.format("Skipped script %s (%d bytes)", name, size))
+        end
+    end
+end
+
 ---------------------------------------------------------------- Who is where
 local seen = {}
 local function observe(date, zone)
@@ -143,7 +168,7 @@ local function observe(date, zone)
         if valid(actor) then
             local line = table.concat({
                 date, tostring(zone), field(actor, "mUniqueId_"), field(actor, "mNameIndex_"), field(actor, "mType_"),
-                field(actor, "mOnFlagName_"), field(actor, "mOffFlagName_"), fullName(actor),
+                field(actor, "mOnFlagName_"), field(actor, "mOffFlagName_"), field(actor, "bHidden"), fullName(actor),
             }, "\t")
             if not seen[line] then
                 seen[line] = true
@@ -172,6 +197,7 @@ LoopAsync(5000, function()
         if os.time() - ready < WAIT then return end
         if not done then done = dump() end
         observe(date, zone)
+        scripts()
     end)
     return false
 end)

@@ -195,7 +195,7 @@ test('Mamoru and Mutatsu need Courage 4, and Mitsuru needs a top exam result', (
 test('points needed match the game table where sources used to differ', () => {
   // Index i holds the points needed for rank i + 2.
   assert.equal(POINTS.chariot[5][0], 15);
-  assert.equal(POINTS.lovers[4][0], 22);
+  assert.equal(POINTS.lovers[4][0], 0);
   assert.equal(POINTS.priestess[8][0], 55);
   assert.equal(POINTS.temperance[6][0], 10);
 });

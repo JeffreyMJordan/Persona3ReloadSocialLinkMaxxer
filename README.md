@@ -109,21 +109,23 @@ Questions where every option is equal are left out. An empty list means anything
 - Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
 - It assumes the best answer in every scene. You can pick one romance; everyone else gets the friendship answers.
 - Romance flags are read by name from the modding community's list, but haven't been tested on a save with a romance in it. So the page warns about a missed romance instead of blocking it.
-- Romance answers come from p3Reload and haven't been checked in game. The Christmas Eve ranks (9 for Yukari, Fuuka and Mitsuru, 10 for Yuko and Chihiro) come from one GameFAQs guide.
+- Romance answers come from p3Reload and haven't been checked in game. The Christmas Eve ranks (9 for Yukari, Fuuka and Mitsuru, 10 for Yuko and Chihiro) match the game's table.
 - Episode Aigis saves are not supported. Only Steam saves have been tested.
 
 After any surprise, save in game and load the new file.
 
 ## Known disagreements between sources
 
-Points needed for each rank match the game's own table, as extracted by aqiu384/megaten-database. The calendar was compared
-with that project's day-by-day grid, which its author compiled, so it is good evidence but not game data.
+These match tables dumped from the running game with `mod/P3RDump`: points needed for each rank, stats needed to start each link,
+which romance answers are remembered, the Christmas Eve ranks, and school holidays.
+
+The day-by-day calendar was compared with aqiu384/megaten-database. Its author compiled that, so it is good evidence but not game data.
 
 Where sources still differ, the stricter value is usually used. Examples:
 
 - Akinari's first day: August 23 here, August 9 in some guides.
 - Fuuka needs Keisuke at rank 2 here, rank 1 in most guides. Tanaka needs Maya at rank 4 here, rank 3 in one.
-- Mutatsu needs Courage 4 here and in most guides, Courage 2 in a few.
+- Mutatsu needs Courage 4 here and in most guides. The game's table says 3, and a few guides say 2.
 - Hidetoshi is closed on November 6, 11 and 13 here. One guide's notes close him from November 3 to 29.
 - A few answers score higher here than in megaten-database, such as Mitsuru's ranks 5, 6 and 8.
 

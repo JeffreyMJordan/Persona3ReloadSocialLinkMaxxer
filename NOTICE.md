@@ -6,7 +6,7 @@
 - Availability rules, story dates and answer point values: checked against and largely taken from dmitriyVasilievich1986/p3Reload.
   **That project has no license. Ask its author before publishing this one.** `src/points.ts` and `src/answers.ts` were generated from its data, and the answers in `src/romance.ts` were copied from it. No code is included, and only the short text of the best answers, not the questions.
 - Names of the game's calendar functions: zyloxmods/P3R-Project and axrzw/apready. No code from either.
-- Points needed per rank (game table) and the calendar check: aqiu384/megaten-database. No code from it.
+- Calendar check: aqiu384/megaten-database. No code from it.
 - Linked Episode windows and effects: Game Rant, the Megami Tensei Wiki and p3Reload.
 - Christmas Eve date rules: GameFAQs guides.
 - Classroom and exam answers were also checked against Push Square's and Destructoid's guides.
