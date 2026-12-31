@@ -1,26 +1,25 @@
 import { activityById, type Action, type Options, type PlanDay, type Result, type Start } from './engine.ts';
-import { CHAIN, EPISODES, type EpisodeChain, type EpisodeId } from './episodes.ts';
-import {
-  ACTIVITIES,
-  END,
-  FULL_MOONS,
-  LINKS,
-  RULE,
-  STATS,
-  STAT_TIERS,
-  STORY_LINKS,
-  tier,
-  type LinkId,
-} from './rules.ts';
-import { CHRISTMAS_EVE, CONFESSION, ROMANCE, ROMANCES, type RomanceId } from './romance.ts';
+import { CHAIN, EPISODES, type EpisodeId } from './episodes.ts';
+import { FULL_MOONS, LINKS, RULE, STATS, STAT_TIERS, STORY_LINKS, tier, type LinkId } from './rules.ts';
+import { ROMANCE, ROMANCES, type RomanceId } from './romance.ts';
 import { readSave, SaveError, type SaveInfo } from './save.ts';
 
 import { WEAKEST } from './arcana.ts';
 import { bring, describe, extras, personaList, yen } from './describe.ts';
 import { modPlan } from './modplan.ts';
+import {
+  SOFTWARE,
+  christmasPossible,
+  episodeProblem,
+  maybeUsedSoftware,
+  nextSlot,
+  parseReserved,
+  plannable,
+  romanceProblem,
+  startFrom,
+} from './request.ts';
 import { startWorker } from './spawn.ts';
 
-const SOFTWARE = 'Dorm PC software: ';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', cls = '') => {
   const n = document.createElement(tag);
@@ -53,9 +52,7 @@ async function load(file: File) {
 }
 
 function show(s: SaveInfo) {
-  if (s.date >= END) return fail('This save is too late in the game to plan any more days.');
-  // Free time starts on April 21, so earlier saves are planned from there.
-  save = s.date < '2009-04-21' ? { ...s, date: '2009-04-21', timeOfDay: 'AfterSchool' } : s;
+  save = plannable(s);
   worker?.terminate();
   $('plan').hidden = true;
   $('setup').hidden = false;
@@ -107,23 +104,14 @@ function show(s: SaveInfo) {
   if (save.dating.length === 1) $<HTMLSelectElement>('romance').value = save.dating[0];
   showRomance();
 
-  // Night is the free evening slot. Midnight and Shadow come after it.
-  const z = save.timeOfDay;
-  $<HTMLSelectElement>('next').value =
-    z === 'Night' ? 'evening' : z === 'Midnight' || z === 'Shadow' ? 'tomorrow' : 'day';
+  $<HTMLSelectElement>('next').value = nextSlot(save);
 }
 
-/**
- * The save counts dorm PC sessions but doesn't seem to say which programs were run.
- * So only ask when the count is above zero, and leave out anything still in the bag.
- */
 function listSoftware(s: SaveInfo) {
   const box = $('software');
   box.replaceChildren();
-  const possible = ACTIVITIES.filter(
-    (a) => a.name.startsWith(SOFTWARE) && s.date >= (a.from ?? '') && !s.unusedSoftware.includes(a.id),
-  );
-  box.hidden = s.pcUses === 0 || !possible.length;
+  const possible = maybeUsedSoftware(s);
+  box.hidden = !possible.length;
   if (box.hidden) return;
   const times = s.pcUses === 1 ? 'once' : `${s.pcUses} times`;
   box.append(el('p', `You've used the dorm PC ${times}. Tick what you ran, if it's listed.`));
@@ -141,8 +129,6 @@ for (const r of ROMANCES)
   $<HTMLSelectElement>('romance').add(new Option(`${RULE[r.id].name} (${RULE[r.id].arcana})`, r.id));
 
 const romanceWanted = () => ($<HTMLSelectElement>('romance').value || undefined) as RomanceId | undefined;
-const christmasPossible = (id: RomanceId | undefined, s: SaveInfo) =>
-  !!id && !!ROMANCE[id].christmasRank && s.date <= CHRISTMAS_EVE;
 
 /** Shows the Christmas option, and warns if the save looks like the romance was already turned down. */
 function showRomance() {
@@ -150,27 +136,10 @@ function showRomance() {
   const id = romanceWanted();
   $('christmasRow').hidden = !christmasPossible(id, save);
   const note = $('romanceNote');
-  note.textContent = '';
-  if (id && !save.dating.includes(id)) {
-    const { rank } = save.links[id];
-    const name = RULE[id].name;
-    if (rank > CONFESSION)
-      note.textContent = `This save doesn't show you dating ${name}, and the confession at rank 9 has passed. You may need an older save.`;
-    else if (rank > ROMANCE[id].forks[0] && !save.romanceOpen.includes(id))
-      note.textContent = `This save doesn't show the earlier answer that opens the romance with ${name}. If you gave a friendly answer, you may need an older save.`;
-  }
+  note.textContent = romanceProblem(id, save) ?? '';
   note.hidden = !note.textContent;
 }
 $('romance').addEventListener('change', showRomance);
-
-/** Why a chain can't be finished from this save, if it can't. */
-function episodeProblem(c: EpisodeChain, s: SaveInfo): string | undefined {
-  const next = c.episodes[s.episodes[c.id]];
-  if (!next) return 'All five seen';
-  if (s.closedEpisodes.includes(c.id)) return 'Closed: an earlier episode was missed';
-  if (next.to < s.date) return `Missed: episode ${s.episodes[c.id] + 1} ended ${short(next.to)}`;
-  return undefined;
-}
 
 function listEpisodes(s: SaveInfo) {
   const box = $('episodes');
@@ -213,18 +182,6 @@ const episodesWanted = () =>
     (x) => x.value as EpisodeId,
   );
 
-function parseReserved(text: string): string[] {
-  return text
-    .split(/[,;\s]+/)
-    .filter(Boolean)
-    .map((t) => {
-      const m = /^(\d{1,2})\/(\d{1,2})$/.exec(t);
-      if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31)
-        throw new Error(`"${t}" isn't a date. Write it like 5/12.`);
-      return `${+m[1] >= 4 ? 2009 : 2010}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
-    });
-}
-
 function solve(ev: Event) {
   ev.preventDefault();
   if (!save) return;
@@ -239,19 +196,7 @@ function solve(ev: Event) {
   const used = [...document.querySelectorAll<HTMLInputElement>('#software input:checked')].map(
     (x) => x.value,
   );
-  const start: Start = {
-    date: save.date,
-    next: $<HTMLSelectElement>('next').value as Start['next'],
-    yen: save.yen,
-    level: save.playerLevel,
-    held: save.held,
-    stats: save.stats,
-    links: save.links,
-    setups: save.setups,
-    done: [...save.done, ...used],
-    examBonus: save.examBonus,
-    episodes: save.episodes,
-  };
+  const start = startFrom(save, $<HTMLSelectElement>('next').value as Start['next'], used);
   const opt: Options = {
     tartarusPerMoon: Number($<HTMLSelectElement>('tartarus').value),
     personas: $<HTMLInputElement>('personas').checked,
