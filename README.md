@@ -154,7 +154,7 @@ After any surprise, save in game and load the new file.
 
 ## Known disagreements between sources
 
-These match tables dumped from the running game with `mod/P3RDump`: points needed for each rank, stats needed to start each link,
+These match tables dumped from the running game: points needed for each rank, stats needed to start each link,
 which romance answers are remembered, the Christmas Eve ranks, and school holidays.
 
 The day-by-day calendar was compared with aqiu384/megaten-database. Its author compiled that, so it is good evidence but not game data.
@@ -166,5 +166,3 @@ Where sources still differ, the stricter value is usually used. Examples:
 - Mutatsu needs Courage 4 here and in most guides. The game's table says 3, and a few guides say 2.
 - Hidetoshi is closed on November 6, 11 and 13 here. One guide's notes close him from November 3 to 29.
 - A few answers score higher here than in megaten-database, such as Mitsuru's ranks 5, 6 and 8.
-
-`mod/P3RDump` is a small mod that writes the game's own tables to text files, to settle questions like these. See [mod/README.md](mod/README.md).
