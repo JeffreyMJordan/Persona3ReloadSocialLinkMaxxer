@@ -1,4 +1,5 @@
 // Reads a Persona 3 Reload save. Never writes one.
+import { arcanaOf } from './arcana.ts';
 import type { EpisodeId } from './episodes.ts';
 import type { RomanceId } from './romance.ts';
 import type { LinkId } from './rules.ts';
@@ -11,6 +12,8 @@ export interface SaveInfo {
   timeOfDay: string;
   playerLevel: number;
   playSeconds: number;
+  /** Arcana of the Personas in stock, leaving out those without a Social Link to plan. */
+  held: LinkId[];
   yen: number;
   stats: { academics: number; charm: number; courage: number };
   links: Record<LinkId, { rank: number; points: number }>;
@@ -137,6 +140,9 @@ const ROMANCE_FLAGS: Record<RomanceId, [number, number, number]> = {
   aeon: [341, 347, 353],
 };
 
+/** Persona stock: 12 slots of 12 words. The first word holds a used flag, then the Persona's ID. */
+const STOCK = { first: 13090, slots: 12, words: 12 };
+
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
 function indexOf(hay: Uint8Array, needle: Uint8Array, from = 0): number {
@@ -204,6 +210,12 @@ export function readSave(raw: Uint8Array): SaveInfo {
     .filter(([, flags]) => flags.some((f) => flag(COMMUNITY_FLAGS, f)))
     .map(([id]) => id);
   const dating = romances.filter(([, [on]]) => flag(COMMUNITY_FLAGS, on)).map(([id]) => id);
+  const held = new Set<LinkId>();
+  for (let i = 0; i < STOCK.slots; i++) {
+    const v = w(STOCK.first + i * STOCK.words);
+    const id = v & 1 ? arcanaOf(v >>> 16) : undefined;
+    if (id) held.add(id);
+  }
   const stats = { academics: w(WORD.academics), charm: w(WORD.charm), courage: w(WORD.courage) };
 
   // The array is unlabelled, so refuse numbers the game could never produce.
@@ -226,6 +238,7 @@ export function readSave(raw: Uint8Array): SaveInfo {
     timeOfDay: /ECldTimeZone::(\w+)/.exec(text)?.[1] ?? 'Unknown',
     playerLevel: int(b, view, 'PlayerLevel', 'UInt32Property'),
     playSeconds: Math.floor(int(b, view, 'PlayTime', 'UInt32Property') / 30),
+    held: [...held],
     yen: w(WORD.yen),
     stats,
     links,
