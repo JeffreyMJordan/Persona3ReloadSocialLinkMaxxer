@@ -1,17 +1,21 @@
-# Persona3 Reload Social Link Maxxer
+# Persona 3 Reload Social Link Maxxer
 
-Reads a Persona 3 Reload save in the browser and works out a day-by-day route to max every Social Link from that point. There is no server, and saves are never uploaded or modified.
+Reads a Persona 3 Reload save and works out a day-by-day route to max every Social Link from that point. It can also fit in a romance, a Christmas Eve date and Linked Episodes.
 
-[Try here](https://jeffreymjordan.github.io/Persona3ReloadSocialLinkMaxxer/)
+Use it as a web page or from the command line. Both run on your own computer, and saves are never uploaded or modified.
+
+[Try the web page](https://jeffreymjordan.github.io/Persona3ReloadSocialLinkMaxxer/)
 
 ## Run it
+
+Needs Node 22 or newer.
 
     npm install
     npm start              # builds, then serves http://localhost:4173
     npm test
     npm run build          # writes the website to dist/
     npm run build:single   # also writes one HTML file that opens without a server
-    npm run build:cli      # writes the command-line program to dist-cli/
+    npm run build:cli      # writes the command-line program to dist-cli/p3r-plan
 
 `dist/` is plain HTML, CSS and unminified JavaScript, one `.js` file per `.ts` file, with no bundler or framework.
 Browsers won't load JavaScript modules straight from disk, so use `npm start` or the single file for local use.
@@ -31,11 +35,22 @@ The shell empties `plan.txt` before the program starts, so to keep an old plan w
 
 `npm run build:cli` makes a program that runs without Node installed, on the kind of system it was built on.
 
+## What it reads from the save
+
+- The date and time of day, your level, yen and social stats.
+- The rank and points of every Social Link, and how far along their introductions are.
+- The arcana of the Personas you're holding.
+- **Which dorm PC software you've used.** The save keeps the net cafe's stock, and each program is sold once. So a program that's sold out and not in your bag has been used. Digital Cram School is free and has no stock. It counts as used when you've had more PC sessions than the other programs explain.
+- Which restaurant and Big Eater unlocks you have.
+- Exam results, Linked Episode progress and romance choices.
+
+If the net cafe's stock can't be read, the page asks which software you've used, and `p3r-plan` tells you to use `--software`.
+
 ## How it works
 
 | File | Job |
 |---|---|
-| `src/save.ts` | Decrypts the save and reads date, yen, stats and links |
+| `src/save.ts` | Decrypts the save and reads everything listed above |
 | `src/rules.ts`, `src/points.ts` | Calendar, availability, unlock steps, activities, point thresholds |
 | `src/episodes.ts` | Linked Episode windows and effects |
 | `src/answers.ts` | Best choices for link scenes, class questions and exams |
@@ -47,7 +62,7 @@ The shell empties `plan.txt` before the program starts, so to keep an old plan w
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
 | `cli/p3r-plan.ts` | The command line |
 
-Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. It tries a few thousand routes in four seconds.
+Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. How many routes it tries depends on your computer and how much of the year is left. A Steam Deck tries about a thousand in four seconds from late May.
 
 ```
               save file (date, stats, links, yen)
@@ -107,7 +122,7 @@ A complete route is a real route under these rules. A failed search is not proof
 
 ## The JSON
 
-"Download plan" saves the same plan as data, one entry per day in `days`. Two fields hold answers:
+"Download JSON" on the page saves the same plan as data, one entry per day in `days`. Two fields hold answers:
 
 - `classAnswer`: that day's teacher question or exam, as `{ option, text }`.
 - `day.answers` or `evening.answers` on a rank-up: one list per question. Any entry in a question's list is equally good.
@@ -129,12 +144,11 @@ Questions where every option is equal are left out. An empty list means anything
 - Whether you were in Tartarus the night before the save, so Mr. Edogawa's medicine is only suggested after Tartarus nights in the plan itself.
 - Your future level. The plan assumes your Tartarus nights bring you up to the level guides recommend for each full moon (10, 16, 24, 31, 39, 46, 54, then guesses of 61 and 68 for December, then 76). If you fall behind, load a newer save.
 - Whether you've fused a Persona away since the save, have a free slot for one, or can afford it.
-- Which dorm PC software you've run is worked out, not read directly: a program the net cafe has sold out of and that isn't in your bag has been used. Digital Cram School is free, so it counts as used when the save has one more PC session than that explains. If the shop's stock isn't where it's expected, the page asks instead.
-- Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
+- Exam result flags are read by name from the modding community's list. The one for a good result has been seen in a save made after the May exams. The one for top of the class hasn't been seen yet.
 - It assumes the best answer in every scene. You can pick one romance; everyone else gets the friendship answers.
-- Romance flags are read by name from the modding community's list, but haven't been tested on a save with a romance in it. So the page warns about a missed romance instead of blocking it.
+- Romance flags are read by name from the modding community's list, but haven't been tested on a save with a romance in it. So you get a warning about a missed romance, but can still plan it.
 - Romance answers come from p3Reload and haven't been checked in game. The Christmas Eve ranks (9 for Yukari, Fuuka and Mitsuru, 10 for Yuko and Chihiro) match the game's table.
-- Episode Aigis saves are not supported. Only Steam saves have been tested.
+- Episode Aigis saves are not supported. Only Steam saves have been tested, all from April and May.
 
 After any surprise, save in game and load the new file.
 
