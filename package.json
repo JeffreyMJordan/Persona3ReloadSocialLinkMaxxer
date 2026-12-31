@@ -5,15 +5,17 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "format": "prettier --write src test scripts",
+    "format": "prettier --write src test scripts cli",
     "build": "node scripts/build.mjs",
     "build:single": "node scripts/build.mjs --single",
+    "build:cli": "node scripts/build-cli.mjs",
     "start": "npm run build && node scripts/serve.mjs",
     "test": "node --test --experimental-strip-types test/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "esbuild": "^0.25.0",
+    "postject": "^1.0.0-alpha.6",
     "prettier": "^3.0.0",
     "typescript": "^5.9.3"
   }

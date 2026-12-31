@@ -11,11 +11,25 @@ Reads a Persona 3 Reload save in the browser and works out a day-by-day route to
     npm test
     npm run build          # writes the website to dist/
     npm run build:single   # also writes one HTML file that opens without a server
+    npm run build:cli      # writes the command-line program to dist-cli/
 
 `dist/` is plain HTML, CSS and unminified JavaScript, one `.js` file per `.ts` file, with no bundler or framework.
 Browsers won't load JavaScript modules straight from disk, so use `npm start` or the single file for local use.
 
 To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions".
+
+## Command line
+
+`p3r-plan` reads a save on stdin and writes the mod's `plan.txt` to stdout. Warnings go to stderr.
+It uses the same solver as the page.
+
+    p3r-plan < SaveData001.sav > plan.txt
+    p3r-plan --romance mitsuru --episodes ken,junpei --seconds 15 < SaveData001.sav > plan.txt
+
+`p3r-plan --help` lists every option. The exit status is 0 if a plan was written, 1 if the save can't be planned, and 2 for a usage mistake.
+The shell empties `plan.txt` before the program starts, so to keep an old plan when something fails, write to another file and then `mv` it.
+
+`npm run build:cli` makes a program that runs without Node installed, on the kind of system it was built on.
 
 ## How it works
 
@@ -29,7 +43,9 @@ To publish, push to `main` with Settings > Pages > Source set to "GitHub Actions
 | `src/romance.ts` | Romance routes, their answers, and the Christmas Eve date |
 | `src/engine.ts` | Plays the calendar forward and searches for a better route |
 | `src/describe.ts`, `src/modplan.ts` | Wording, and the plan file for the mod |
+| `src/request.ts` | Turns a save and the player's choices into something to solve |
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
+| `cli/p3r-plan.ts` | The command line |
 
 Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. It tries a few thousand routes in four seconds.
 
