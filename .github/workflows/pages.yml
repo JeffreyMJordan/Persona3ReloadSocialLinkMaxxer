@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 on:
   push: { branches: [main] }
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
+permissions: { actions: read, contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   deploy:
@@ -20,6 +20,19 @@ jobs:
           path: dist
           # Reruns keep earlier attempts' artifacts, so each attempt needs its own name
           name: github-pages-${{ github.run_attempt }}
+      # A new artifact can take a moment to show up in the API, and deploy-pages only looks once
+      - name: Wait for the artifact to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: github-pages-${{ github.run_attempt }}
+        run: |
+          for i in $(seq 1 30); do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq .total_count) || count=0
+            if [ "$count" = 1 ]; then echo "Listed after $i check(s)"; sleep 5; exit 0; fi
+            sleep 2
+          done
+          echo "::error::$ARTIFACT was not listed after a minute"
+          exit 1
       - id: deploy
         uses: actions/deploy-pages@v4
         with:
