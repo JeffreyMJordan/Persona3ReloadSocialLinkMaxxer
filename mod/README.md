@@ -3,7 +3,7 @@
 Shows the day's plan inside Persona 3 Reload: what to do in the afternoon and evening, what to say, and the class answer.
 It only reads the in-game date and draws text. It doesn't change the game's data or your save.
 
-**Status:** works on Windows with UE4SS 4.0.0. Not yet tried on Steam Deck.
+**Status:** works on Windows with UE4SS 4.0.0. On Steam Deck, the same version starts and loads the plan.
 
 ## Install on Windows
 
@@ -13,6 +13,7 @@ It only reads the in-game date and draws text. It doesn't change the game's data
 3. Optional: in `ue4ss\Mods\mods.txt`, set UE4SS's own mods to 0. This mod doesn't need them.
 4. Copy the `P3RToday` folder into `ue4ss\Mods`.
 5. On the planner page, choose "Download for the game mod" and put `plan.txt` in the `P3RToday` folder.
+   Or make `plan.txt` with [`p3r-plan`](../README.md#command-line).
 
 ## Install on Steam Deck
 
@@ -37,7 +38,7 @@ The plan goes by date only. If you do something different, save, make a new plan
 
 ## Update the plan
 
-1. Save in the game, open that save on the planner page, and choose "Download for the game mod".
+1. Save in the game, open that save on the planner page, and choose "Download for the game mod". Or run `p3r-plan` on that save.
 2. Replace `plan.txt` in the game's `ue4ss\Mods\P3RToday` folder. Keep the name exactly `plan.txt`.
 3. Press F7 until the panel reappears. No restart needed.
 
@@ -48,7 +49,7 @@ Each device has its own copy. If the mod is already on the Deck, copy just `plan
 The zip is a copy of a working Windows install: UE4SS, its settings, the mod and the plan. In PowerShell:
 
 ```powershell
-$repo = "$HOME\Desktop\Claude Code BS\p3r-planner"
+$repo = "C:\path\to\this\repo"
 $game = "C:\Program Files (x86)\Steam\steamapps\common\P3R\P3R\Binaries\Win64"
 $mod = "$game\ue4ss\Mods\P3RToday"
 
@@ -60,7 +61,7 @@ Copy-Item "$HOME\Downloads\plan.txt" "$mod\plan.txt"
 tar.exe -a -c -f "$HOME\Desktop\P3RToday.zip" --exclude "UE4SS.log" -C $game dwmapi.dll ue4ss
 ```
 
-Change the paths if yours differ. If the browser saved the plan as `plan (1).txt`, use that name in the second `Copy-Item`.
+Set `$repo` to your copy of this repo, and change the other paths if yours differ. If the browser saved the plan as `plan (1).txt`, use that name in the second `Copy-Item`.
 Use `tar.exe`, not `Compress-Archive`: older versions of that write Windows-style paths that may not extract properly on the Deck.
 
 `dwmapi.dll` and `ue4ss` must be at the top level of the zip, not inside another folder.

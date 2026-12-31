@@ -25,6 +25,8 @@ export interface SaveInfo {
   /** How many times the dorm's shared PC has been used, and software bought but not used yet. */
   pcUses: number;
   unusedSoftware: string[];
+  /** Software already run. Undefined if the save's shop stock can't be read, so the player has to say. */
+  usedSoftware?: string[];
   /** Linked Episodes seen per character, and characters whose chain the game has closed. */
   episodes: Record<EpisodeId, number>;
   closedEpisodes: EpisodeId[];
@@ -96,8 +98,8 @@ const EPISODE_PROGRESS: Record<EpisodeId, [number, number]> = {
   ryoji: [168, 206],
 };
 /**
- * No flag has been found that says which programs were used. Software leaves the bag when it runs,
- * so a copy still in the bag is unused. These are positions in the one-byte-per-item bag.
+ * Software leaves the bag when it runs, so a copy still in the bag is unused.
+ * These are positions in the one-byte-per-item bag.
  */
 const ITEM_BAG = 5372;
 const SOFTWARE_ITEMS: Record<string, number> = {
@@ -109,6 +111,15 @@ const SOFTWARE_ITEMS: Record<string, number> = {
   ghoul: 0xf65,
   revenge: 0xf74,
 };
+/**
+ * The net cafe's stock, one word per item: the item's ID in the low half, how many are left in the
+ * low byte of the high half. Each program is sold once, so none left means it was bought.
+ * Found by comparing 15 saves made before and after buying three programs.
+ */
+const SHOP = { first: 17140, last: 17170 };
+/** An item's ID is its bag position, except that the bag packs the categories closer together. */
+const itemId = (bag: number) => 0x4000 + bag - 0xe00;
+const bagPosition = (id: number) => id - 0x4000 + 0xe00;
 const FLAG = {
   examTop: 50, // EVT_EXAM_RESULT_TOP
   examGood: 51, // EVT_EXAM_RESULT_GOOD
@@ -166,6 +177,30 @@ function int(b: Uint8Array, view: DataView, name: string, type: string): number 
   return view.getUint32(value, true);
 }
 
+/** Programs that were bought and are no longer in the bag, plus the free one if it was run. */
+function readUsedSoftware(
+  w: (i: number) => number,
+  quantity: (item: number) => number,
+  pcUses: number,
+): string[] | undefined {
+  const gone = new Set<number>();
+  const listed = new Set<number>();
+  for (let i = SHOP.first; i <= SHOP.last; i++) {
+    const id = w(i) & 0xffff;
+    if (!id) continue;
+    const bag = bagPosition(id);
+    listed.add(id);
+    if (((w(i) >>> 16) & 0xff) === 0 && quantity(bag) === 0) gone.add(id);
+  }
+  const sold = Object.entries(SOFTWARE_ITEMS).filter(([name]) => name !== 'cram');
+  // Another game version may keep the stock elsewhere, so check that these are the items expected.
+  if (!sold.every(([, bag]) => listed.has(itemId(bag)))) return undefined;
+  const used = sold.filter(([, bag]) => gone.has(itemId(bag))).map(([name]) => name);
+  // Digital Cram School is free and has no stock. A PC session the shop can't explain must be it.
+  if (pcUses > gone.size && quantity(SOFTWARE_ITEMS.cram) === 0) used.unshift('cram');
+  return used;
+}
+
 export function readSave(raw: Uint8Array): SaveInfo {
   if (raw.length < 1024) throw new SaveError('That file is too small to be a save.');
   const b = decrypt(raw);
@@ -200,6 +235,8 @@ export function readSave(raw: Uint8Array): SaveInfo {
   if (flag(FIELD_FLAGS, FLAG.bigEaterWon)) done.push('bigeater');
   const quantity = (item: number) => (w(ITEM_BAG + (item >>> 2)) >>> ((item & 3) * 8)) & 0xff;
   const unusedSoftware = Object.keys(SOFTWARE_ITEMS).filter((id) => quantity(SOFTWARE_ITEMS[id]) > 0);
+  const pcUses = w(COUNTERS + PC_USED);
+  const usedSoftware = readUsedSoftware(w, quantity, pcUses);
   const chains = Object.entries(EPISODE_PROGRESS) as [EpisodeId, [number, number]][];
   const episodes = Object.fromEntries(
     chains.map(([id, [counter]]) => [id, Math.min(5, w(COUNTERS + counter))]),
@@ -245,8 +282,9 @@ export function readSave(raw: Uint8Array): SaveInfo {
     setups,
     examBonus: flag(EVENT_FLAGS, FLAG.examTop) ? 1.51 : flag(EVENT_FLAGS, FLAG.examGood) ? 1.21 : 1,
     done,
-    pcUses: w(COUNTERS + PC_USED),
+    pcUses,
     unusedSoftware,
+    usedSoftware,
     episodes,
     closedEpisodes,
     romanceOpen,

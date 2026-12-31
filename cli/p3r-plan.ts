@@ -30,7 +30,7 @@ Reads a Persona 3 Reload save and writes a day-by-day plan for the P3R Today mod
   --tartarus N        Tartarus nights before each full moon, 1 to 5 (default: 2)
   --no-personas       don't count on matching Personas
   --reserve DATES     afternoons to keep free, such as 5/12,8/18
-  --software NAMES    dorm PC software you've already run:
+  --software NAMES    dorm PC software you've already run, if the save doesn't show it:
                       ${ACTIVITIES.filter((a) => a.name.startsWith(SOFTWARE))
                         .map((a) => a.id)
                         .join(', ')}

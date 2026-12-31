@@ -63,6 +63,25 @@ test('reads introduction progress and exam results from the flags', () => {
   assert.equal(s.examBonus, 1.51);
   assert.deepEqual(s.done, ['wakatsu']);
 });
+test('works out which dorm PC software was used from what the net cafe has left', () => {
+  // Etiquette, diet, language, othello, ghoul and the revenge site note, in the save's own form.
+  const shop = (left: number[]) =>
+    Object.fromEntries(
+      [0x415e, 0x415f, 0x4162, 0x4164, 0x4165, 0x4174].map((id, i) => [
+        17140 + i,
+        ((0x0100 | left[i]) << 16) | id,
+      ]),
+    );
+  const used = (left: number[], pcUses: number, bag = {}) =>
+    readSave(fakeSave({ ...shop(left), [422 + 182]: pcUses, ...bag })).usedSoftware;
+  assert.deepEqual(used([1, 1, 1, 1, 1, 1], 0), []);
+  assert.deepEqual(used([1, 1, 1, 1, 1, 1], 1), ['cram']);
+  assert.deepEqual(used([0, 0, 0, 1, 1, 1], 4)?.sort(), ['cram', 'diet', 'etiquette', 'language']);
+  // Bought but still in the bag, so not used yet. Virtual Diet is item 0xf5f.
+  assert.deepEqual(used([1, 0, 1, 1, 1, 1], 0, { [5372 + (0xf5f >>> 2)]: 1 << 24 }), []);
+  // Without the stock there is no telling, so the player is asked.
+  assert.equal(readSave(fakeSave({ [422 + 182]: 2 })).usedSoftware, undefined);
+});
 test('counts dorm PC sessions and spots software still in the bag', () => {
   // Virtual Diet is item 0xf5f, one byte per item, four to a word.
   const s = readSave(fakeSave({ [422 + 182]: 2, [5372 + (0xf5f >>> 2)]: 1 << 24 }));
