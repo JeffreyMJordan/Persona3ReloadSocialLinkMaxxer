@@ -1,5 +1,5 @@
 // Generated numbers only: [points needed for the following rank-up, best answer points per question]
-// Points needed match the running game's own table, dumped with mod/P3RDump. Answer points are from p3Reload.
+// Points needed match the running game's own table. Answer points are from p3Reload.
 // Index = rank you hold when the rank-up scene plays.
 export const POINTS: Record<string, [number, number[]][]> = {
   magician: [
