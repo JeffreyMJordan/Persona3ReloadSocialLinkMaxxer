@@ -89,6 +89,15 @@ function show(s: SaveInfo) {
       el('p', `Persona arcana in stock: ${save.held.map((id) => RULE[id].arcana).join(', ')}`, 'links'),
     );
 
+  if (save.usedSoftware?.length)
+    box.append(
+      el(
+        'p',
+        `Dorm PC software used: ${save.usedSoftware.map((id) => activityById(id).name.slice(SOFTWARE.length)).join(', ')}`,
+        'links',
+      ),
+    );
+
   const met = LINKS.filter((l) => l.setup && save!.links[l.id].rank === 0 && (save!.setups[l.id] ?? 0) > 0);
   if (met.length)
     box.append(

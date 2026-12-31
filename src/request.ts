@@ -31,17 +31,17 @@ export const startFrom = (s: SaveInfo, next: Start['next'], usedSoftware: string
   stats: s.stats,
   links: s.links,
   setups: s.setups,
-  done: [...s.done, ...usedSoftware],
+  done: [...new Set([...s.done, ...(s.usedSoftware ?? []), ...usedSoftware])],
   examBonus: s.examBonus,
   episodes: s.episodes,
 });
 
 /**
- * Software the player may have run already. The save counts dorm PC sessions but doesn't seem to say
- * which programs were run. So this is empty when the count is zero, and leaves out anything still in the bag.
+ * Software to ask the player about, if the save counts dorm PC sessions but its shop stock couldn't be read.
+ * Leaves out anything still in the bag.
  */
 export const maybeUsedSoftware = (s: SaveInfo): Activity[] =>
-  s.pcUses === 0
+  s.usedSoftware || s.pcUses === 0
     ? []
     : ACTIVITIES.filter(
         (a) => a.name.startsWith(SOFTWARE) && s.date >= (a.from ?? '') && !s.unusedSoftware.includes(a.id),

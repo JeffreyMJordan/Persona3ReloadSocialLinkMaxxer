@@ -129,7 +129,7 @@ Questions where every option is equal are left out. An empty list means anything
 - Whether you were in Tartarus the night before the save, so Mr. Edogawa's medicine is only suggested after Tartarus nights in the plan itself.
 - Your future level. The plan assumes your Tartarus nights bring you up to the level guides recommend for each full moon (10, 16, 24, 31, 39, 46, 54, then guesses of 61 and 68 for December, then 76). If you fall behind, load a newer save.
 - Whether you've fused a Persona away since the save, have a free slot for one, or can afford it.
-- Which dorm PC software you've run. No flag for it is in the published lists. The save does count PC sessions, so the page only asks when that count is above zero, and skips software still in your bag. To find a flag: save before and after running one program, then compare the two files.
+- Which dorm PC software you've run is worked out, not read directly: a program the net cafe has sold out of and that isn't in your bag has been used. Digital Cram School is free, so it counts as used when the save has one more PC session than that explains. If the shop's stock isn't where it's expected, the page asks instead.
 - Exam result flags are read by name from the modding community's list, but haven't been tested on a save with an exam in it.
 - It assumes the best answer in every scene. You can pick one romance; everyone else gets the friendship answers.
 - Romance flags are read by name from the modding community's list, but haven't been tested on a save with a romance in it. So the page warns about a missed romance instead of blocking it.
