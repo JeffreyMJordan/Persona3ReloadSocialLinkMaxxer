@@ -64,6 +64,8 @@ If the net cafe's stock can't be read, the page asks which software you've used,
 
 Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. How many routes it tries depends on your computer and how much of the year is left. A Steam Deck tries about a thousand in four seconds from late May.
 
+The solver looks for a route that maxes every link and includes every Linked Episode and Christmas Eve date you asked for. If it can't find one, it shows the closest, with a warning, and gives up link ranks before the episodes or date.
+
 ```
               save file (date, stats, links, yen)
                              │

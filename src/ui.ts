@@ -1,4 +1,12 @@
-import { activityById, type Action, type Options, type PlanDay, type Result, type Start } from './engine.ts';
+import {
+  activityById,
+  hasExtras,
+  type Action,
+  type Options,
+  type PlanDay,
+  type Result,
+  type Start,
+} from './engine.ts';
 import { CHAIN, EPISODES, type EpisodeId } from './episodes.ts';
 import { FULL_MOONS, LINKS, RULE, STATS, STAT_TIERS, STORY_LINKS, tier, type LinkId } from './rules.ts';
 import { ROMANCE, ROMANCES, type RomanceId } from './romance.ts';
@@ -233,12 +241,12 @@ function solve(ev: Event) {
     const m = e.data;
     if (m.type === 'progress') {
       bar.value = m.progress;
-      status.textContent = m.missing
-        ? `Best so far misses ${m.missing} ranks`
-        : m.missingEpisodes
-          ? `Links all fit, ${m.missingEpisodes} episodes don't yet`
-          : m.christmas === false
-            ? "Links all fit, the Christmas Eve date doesn't yet"
+      status.textContent = m.missingEpisodes
+        ? `Best so far misses ${m.missingEpisodes} episode${m.missingEpisodes > 1 ? 's' : ''} you asked for`
+        : m.christmas === false
+          ? 'Best so far misses the Christmas Eve date'
+          : m.missing
+            ? `Best so far misses ${m.missing} ranks`
             : 'Found a full route, making it safer';
     } else if (m.type === 'error') finish(m.message);
     else {
@@ -281,9 +289,11 @@ function render(r: Result, opt: Options) {
   v.append(
     el(
       'h2',
-      r.missing
-        ? `Best route found misses ${short_.length} link${short_.length > 1 ? 's' : ''}`
-        : 'Yes, you can still max every link',
+      !hasExtras(r)
+        ? 'No route found with everything you asked for'
+        : r.missing
+          ? `Best route found misses ${short_.length} link${short_.length > 1 ? 's' : ''}`
+          : 'Yes, you can still max every link',
     ),
   );
   v.append(

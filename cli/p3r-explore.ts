@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { describe } from '../src/describe.ts';
-import { search, type Action, type Options, type Result } from '../src/engine.ts';
+import { hasExtras, search, type Action, type Options, type Result } from '../src/engine.ts';
 import { CHAIN, EPISODES, type EpisodeId } from '../src/episodes.ts';
 import { christmasPossible, episodeProblem, nextSlot, plannable, startFrom } from '../src/request.ts';
 import { ROMANCES, type RomanceId } from '../src/romance.ts';
@@ -90,6 +90,8 @@ interface Route {
   short: [string, number][];
   episodes: number;
   christmas?: boolean;
+  /** Maxes every link and has every episode and date asked for. */
+  full: boolean;
   /** When the last link reached rank 10, if they all did in this plan. */
   done?: string;
 }
@@ -106,6 +108,7 @@ function addRoute(r: Result, tries: number): Route {
       short: LINKS.filter((l) => r.ranks[l.id] < 10).map((l) => [l.name, r.ranks[l.id]]),
       episodes: r.missingEpisodes,
       christmas: r.christmas,
+      full: !r.missing && hasExtras(r),
       done: r.missing ? undefined : Object.values(r.finished).sort().at(-1),
     };
     routes.set(key, route);
@@ -161,8 +164,8 @@ interface Branch {
   /** One character per slot: the choice's number plus 256. */
   picks: string;
   tries: number;
-  /** How many of those attempts max every link. */
-  maxed: number;
+  /** How many of those attempts are full routes. */
+  full: number;
   /** The best-scoring route through here. */
   best: number;
   leaf: boolean;
@@ -182,7 +185,7 @@ function grow(through: number[], parent: number, from: number): void {
       from,
       picks: String.fromCharCode(...first.slice(from, to).map((c) => c + 256)),
       tries: sum(through),
-      maxed: sum(through.filter((i) => !all[i].short.length)),
+      full: sum(through.filter((i) => all[i].full)),
       best: through.reduce((a, b) => (all[b].score > all[a].score ? b : a)),
       leaf: to === first.length,
     }) - 1;
@@ -218,7 +221,7 @@ for (const [name, json] of [
     page.replace('/*DATA*/ null', () => text),
   );
 }
-const maxed = all.filter((r) => !r.short.length).length;
+const full = all.filter((r) => r.full).length;
 console.log(
-  `Wrote ${OUT}/tree.html and ${OUT}/explore.html: ${attempts.length} attempts, ${all.length} different routes, ${maxed} max every link`,
+  `Wrote ${OUT}/tree.html and ${OUT}/explore.html: ${attempts.length} attempts, ${all.length} different routes, ${full} fit everything`,
 );
