@@ -154,10 +154,13 @@ function main(args: string[]): void {
   const start = startFrom(save, (o.next as Start['next'] | undefined) ?? nextSlot(save), used);
   const { result } = search(start, opt, seconds * 1000);
 
-  if (result.missing) warn(`this plan misses ${result.missing} ranks. Try a longer search with --seconds.`);
-  if (result.missingEpisodes) warn(`this plan misses ${result.missingEpisodes} Linked Episodes.`);
+  if (result.missingEpisodes)
+    warn(`no route found with every Linked Episode. This plan misses ${result.missingEpisodes}.`);
   if (romance && result.christmas === false)
-    warn(`the Christmas Eve date doesn't fit. It needs rank ${ROMANCE[romance].christmasRank} by then.`);
+    warn(
+      `no route found with the Christmas Eve date. It needs rank ${ROMANCE[romance].christmasRank} by then.`,
+    );
+  if (result.missing) warn(`this plan misses ${result.missing} ranks. Try a longer search with --seconds.`);
   process.stdout.write(modPlan(result));
 }
 

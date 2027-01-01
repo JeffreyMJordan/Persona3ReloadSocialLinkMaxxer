@@ -60,7 +60,7 @@
   <p id="intro"></p>
   <p>Scroll to zoom and drag to move. Click a branch to open its next fork in the center.</p>
   <div class="key">
-    <span><i style="background: var(--maxed)"></i>Can max every link</span>
+    <span><i style="background: var(--maxed)"></i>Can fit everything</span>
     <span><i style="background: var(--short)"></i>Falls short</span>
     <span><i style="background: #fff; box-shadow: 0 0 6px #fff"></i>Final plan</span>
     <span>Dots end the gold routes</span>
@@ -89,7 +89,8 @@
   // ---- Tree: children, ends, and a share of the circle for each branch ----
   B.forEach((b, i) => {
     b.id = i; b.to = b.from + b.picks.length; b.kids = []; b.leaves = b.leaf ? 1 : 0;
-    b.short = D.routes[b.best].short.reduce((n, [, r]) => n + 10 - r, 0);
+    const r = D.routes[b.best];
+    b.short = r.short.reduce((n, [, rank]) => n + 10 - rank, 0) + (r.episodes + (r.christmas === false)) * 5;
     b.plan = false;
     if (b.parent >= 0) B[b.parent].kids.push(b);
   });
@@ -295,7 +296,7 @@
       : `maxes every link${r.done ? ` by ${short(r.done)}` : ''}`;
     return [text, ...more].join(', ');
   }
-  const share = (b) => !b.tries ? 'the starting plan, never beaten' : b.leaf ? plural(b.tries, 'attempt') : `${plural(b.tries, 'attempt')}, ${Math.round((b.maxed / b.tries) * 100)}% max every link`;
+  const share = (b) => !b.tries ? 'the starting plan, never beaten' : b.leaf ? plural(b.tries, 'attempt') : `${plural(b.tries, 'attempt')}, ${Math.round((b.full / b.tries) * 100)}% fit everything`;
   function option(k) {
     const o = el('button', { className: 'option', onclick: () => open(k) },
       el('b', { textContent: pick(k, k.from).name + (k.plan ? ' (final plan)' : '') }),
@@ -310,7 +311,7 @@
       const all = line(chosen), r = D.routes[chosen.best];
       const at = (t) => pick(all.find((b) => t >= b.from && t < b.to), t).name;
       info.replaceChildren(el('h2', { textContent: chosen.plan ? 'The final plan' : 'One full route' }),
-        el('p', { className: r.short.length ? '' : 'gold', textContent: `It ${outcome(chosen.best)}. Score ${r.score}.` }),
+        el('p', { className: r.full ? 'gold' : '', textContent: `It ${outcome(chosen.best)}. Score ${r.score}.` }),
         el('button', { textContent: 'Back to the fork', onclick: () => { chosen = undefined; showInfo(); redraw(); } }),
         el('ol', {}, ...D.dates.map((d, i) => el('li', {}, el('time', { textContent: short(d) }), el('div', {}, el('div', { textContent: at(i * 2) }), el('div', { textContent: at(i * 2 + 1) }))))));
       return;
@@ -436,8 +437,8 @@
     for (const c of [canvas, $('lit')]) { c.width = W * dpr; c.height = H * dpr; }
     layout(); draw();
   }
-  const good = D.routes.filter((r) => !r.short.length).length;
-  $('intro').textContent = `It starts in the center on ${fmt(D.dates[0], { month: 'long', day: 'numeric' })} and grows outward to ${fmt(D.dates.at(-1), { month: 'long', day: 'numeric' })}. ${num(D.attempts)} attempts made ${num(D.routes.length)} different routes, and ${num(good)} of them max every link. Thicker branches had more attempts, and rings mark the start of each month.`;
+  const good = D.routes.filter((r) => r.full).length;
+  $('intro').textContent = `It starts in the center on ${fmt(D.dates[0], { month: 'long', day: 'numeric' })} and grows outward to ${fmt(D.dates.at(-1), { month: 'long', day: 'numeric' })}. ${num(D.attempts)} attempts made ${num(D.routes.length)} different routes, and ${num(good)} of them fit everything: every link maxed, plus any Linked Episodes and Christmas Eve date asked for. Thicker branches had more attempts, and rings mark the start of each month.`;
   onresize = size;
   showTrail(); showInfo(); size();
   /*TEST*/

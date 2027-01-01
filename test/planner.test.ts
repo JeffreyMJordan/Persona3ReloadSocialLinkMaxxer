@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canRank, initial, run, search, defaultWeights, type PlanDay, type Start } from '../src/engine.ts';
+import {
+  canRank,
+  initial,
+  hasExtras,
+  rate,
+  run,
+  search,
+  defaultWeights,
+  type PlanDay,
+  type Start,
+} from '../src/engine.ts';
 import { canCarry, MOON_LEVELS, WEAKEST } from '../src/arcana.ts';
 import { bring, personaList } from '../src/describe.ts';
 import { CHAIN, EPISODES, episodeOpen } from '../src/episodes.ts';
@@ -287,6 +297,52 @@ test('no date unless asked for, or when the rank is out of reach', () => {
   assert.ok(missed.days.every((d) => d.day?.kind !== 'date'));
   const after = run({ ...late, date: '2009-12-25' }, { ...opt, christmas: true }, defaultWeights());
   assert.equal(after.christmas, undefined);
+});
+test('a date or episode that was asked for is never traded for link ranks', () => {
+  // Early December with far more ranks left than days, so every day spent on the date costs other links.
+  const start: Start = {
+    ...fresh,
+    date: '2009-12-01',
+    yen: 200000,
+    level: 60,
+    stats: { academics: 230, charm: 100, courage: 80 },
+    links: {
+      ...Object.fromEntries(LINKS.map((l) => [l.id, { rank: 5, points: 0 }])),
+      empress: { rank: 7, points: 0 },
+    },
+  };
+  const opt = { tartarusPerMoon: 1, personas: true, romance: 'empress' as RomanceId };
+  const { result } = search(start, { ...opt, christmas: true }, 1500);
+  assert.ok(result.missing > 0);
+  assert.equal(result.christmas, true);
+
+  assert.ok(hasExtras(result));
+  // One day isn't enough for the two ranks she still needs.
+  const missed = run({ ...start, date: '2009-12-23' }, { ...opt, christmas: true }, defaultWeights());
+  assert.equal(missed.christmas, false);
+  assert.ok(!hasExtras(missed));
+});
+test('a route with everything asked for beats any other, and link ranks give way before extras', () => {
+  const best = {
+    missedExtras: 0,
+    missing: 0,
+    unfinished: 0,
+    skippedClimbs: 0,
+    slack: 19,
+    spareDays: 100,
+    spent: 0,
+  };
+  // Everything asked for, but the worst of everything else.
+  const rough = { ...best, skippedClimbs: 50, slack: 0, spareDays: 0, spent: 2_000_000 };
+  const oneRankShort = { ...best, missing: 1, unfinished: 1 };
+  const noLinks = { ...rough, missing: 190, unfinished: 19 };
+  const oneExtraShort = { ...best, missedExtras: 1 };
+  const order = [best, rough, oneRankShort, noLinks, oneExtraShort].map(rate);
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => b - a),
+  );
+  assert.equal(new Set(order).size, order.length);
 });
 test('reads romance flags from the save', () => {
   const words: Record<number, number> = {};

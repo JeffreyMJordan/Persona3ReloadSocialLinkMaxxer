@@ -339,6 +339,39 @@ const UNLOCKS: Partial<Record<LinkId, [number, LinkId][]>> = {
   emperor: [[1, 'justice']],
 };
 
+/**
+ * Rates a finished route. Higher is better. The aim is every link maxed, with every episode and date that was
+ * asked for, and any route that manages it beats any that doesn't. Failing that, link ranks give way first.
+ * Tartarus nights, slack, free days and yen only choose between routes that are otherwise equal or close.
+ * Misses have finite costs so the search can tell which routes come closer.
+ */
+export function rate(r: {
+  missedExtras: number; // episodes and the Christmas Eve date
+  missing: number; // link ranks
+  unfinished: number; // links
+  skippedClimbs: number;
+  slack: number; // up to 1 per link finished with days to spare
+  spareDays: number;
+  spent: number;
+}): number {
+  return (
+    // More than every link rank together
+    -r.missedExtras * 30000 -
+    // More than every Tartarus night together
+    (r.missing ? 5000 : 0) -
+    r.missing * 100 -
+    r.unfinished * 20 -
+    r.skippedClimbs * 30 +
+    r.slack * 4 +
+    r.spareDays * 0.5 -
+    r.spent / 8000
+  );
+}
+
+/** Whether a route has every Linked Episode and the Christmas Eve date, where those were asked for. */
+export const hasExtras = (r: Pick<Result, 'missingEpisodes' | 'christmas'>) =>
+  !r.missingEpisodes && r.christmas !== false;
+
 export function run(start: Start, opt: Options, w: Weights, record = false): Result {
   const s = initial(start, opt.romance);
   const first = INDEX[start.date];
@@ -616,19 +649,17 @@ export function run(start: Start, opt: Options, w: Weights, record = false): Res
 
   let missing = 0;
   for (const l of LINKS) missing += 10 - s.rank[l.id];
-  const untouched = LINKS.filter((l) => s.rank[l.id] < 10).length;
   let missingEpisodes = 0;
   for (const id of opt.episodes ?? []) missingEpisodes += CHAIN[id].episodes.length - seen[id]!;
-  // Links come first: one lost rank always costs more than one lost episode or date.
-  const score =
-    -missingEpisodes * 60 -
-    (christmas === false ? 60 : 0) -
-    skippedClimbs * 30 -
-    missing * 100 -
-    untouched * 20 +
-    slack * 4 +
-    spareDays * 0.5 -
-    spent / 8000;
+  const score = rate({
+    missedExtras: missingEpisodes + (christmas === false ? 1 : 0),
+    missing,
+    unfinished: LINKS.filter((l) => s.rank[l.id] < 10).length,
+    skippedClimbs,
+    slack,
+    spareDays,
+    spent,
+  });
   return {
     days,
     ranks: s.rank,
