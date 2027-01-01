@@ -2,5 +2,6 @@ node_modules
 dist
 dist-single
 dist-cli
+dist-explore
 *.sav
 mod/P3RToday/plan.txt

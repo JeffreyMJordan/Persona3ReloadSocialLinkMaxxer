@@ -9,6 +9,7 @@
     "build": "node scripts/build.mjs",
     "build:single": "node scripts/build.mjs --single",
     "build:cli": "node scripts/build-cli.mjs",
+    "explore": "node --experimental-strip-types cli/p3r-explore.ts",
     "start": "npm run build && node scripts/serve.mjs",
     "test": "node --test --experimental-strip-types test/*.test.ts"
   },
