@@ -27,6 +27,7 @@ import {
   startFrom,
 } from './request.ts';
 import { startWorker } from './spawn.ts';
+import { setViews } from './views.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = (tag: string, text = '', cls = '') => {
@@ -252,6 +253,7 @@ function solve(ev: Event) {
     else {
       plan = m.result;
       finish(`Compared ${m.tried.toLocaleString('en-US')} routes.`);
+      setViews(m.views);
       render(m.result, opt);
     }
   };

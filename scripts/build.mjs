@@ -12,7 +12,7 @@ execFileSync('npx', ['prettier', '--log-level', 'warn', '--write', 'dist/js/*.js
   stdio: 'inherit',
   shell: process.platform === 'win32',
 });
-await cp('src/index.html', 'dist/index.html');
+for (const page of ['index', 'tree', 'calendar']) await cp(`src/${page}.html`, `dist/${page}.html`);
 await cp('src/style.css', 'dist/style.css');
 console.log('Built dist/');
 
@@ -31,10 +31,13 @@ if (process.argv.includes('--single')) {
       })
     ).outputFiles[0].text;
   const worker = await bundle('src/worker.ts');
-  const app = (await bundle('src/ui.ts', { WORKER_SOURCE: JSON.stringify(worker) })).replaceAll(
-    '</script',
-    '<\\/script',
-  );
+  const views = {
+    tree: await readFile('src/tree.html', 'utf8'),
+    calendar: await readFile('src/calendar.html', 'utf8'),
+  };
+  const app = (
+    await bundle('src/ui.ts', { WORKER_SOURCE: JSON.stringify(worker), VIEW_PAGES: JSON.stringify(views) })
+  ).replaceAll('</script', '<\\/script');
   const css = await readFile('src/style.css', 'utf8');
   let html = await readFile('src/index.html', 'utf8');
   const swap = (tag, text) => {
