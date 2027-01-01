@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Every route the search tried</title>
+<style>
+  /* Always dark, because the branches are drawn as light. */
+  :root {
+    color-scheme: dark;
+    --bg: #081216; --panel: #13242b; --ink: #e4eff2; --soft: #9db4bc; --line: #294048; --accent: #5cc9e0;
+    --link: #338ced; --stat: #e76624; --tartarus: #00a888; --episode: #9887ef; --none: #6d858e;
+    --maxed: #ffd98a; --short: #55788a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, 'Segoe UI', sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) 23rem; }
+  #stage { position: relative; overflow: hidden; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #lit { pointer-events: none; }
+  canvas.drag { cursor: grabbing; }
+  canvas.over { cursor: pointer; }
+  #trail { position: absolute; left: 1rem; top: 0.9rem; right: 1rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; pointer-events: none; }
+  #trail > * { pointer-events: auto; }
+  #zoom { position: absolute; left: 1rem; bottom: 1rem; display: flex; gap: 0.35rem; }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.3rem 0.65rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-current] { border-color: var(--ink); cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 1.1rem 1.15rem 2rem; overflow-y: auto; min-height: 0; }
+  h1 { font-size: 1.35rem; line-height: 1.2; margin: 0 0 0.4rem; }
+  h2 { font-size: 1.05rem; margin: 1.3rem 0 0.2rem; }
+  p { margin: 0 0 0.5rem; color: var(--soft); }
+  a { color: var(--accent); }
+  .key { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.8rem; font-size: 0.88rem; color: var(--soft); margin: 0.7rem 0; }
+  .key i { display: inline-block; width: 1.1rem; height: 4px; border-radius: 2px; margin-right: 0.45rem; vertical-align: 0.2rem; }
+  .option { display: block; width: 100%; text-align: left; background: var(--bg); border-left: 5px solid; margin: 0.4rem 0; padding: 0.45rem 0.7rem; }
+  .option small, #tip small { display: block; color: var(--soft); font-size: 0.86rem; }
+  .gold { color: var(--maxed); }
+  ol { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.88rem; }
+  li { display: grid; grid-template-columns: 3.6rem 1fr; gap: 0.5rem; padding: 0.25rem 0; border-top: 1px solid var(--line); }
+  li time { color: var(--soft); }
+  li div div + div { color: var(--soft); }
+  #tip { position: fixed; z-index: 2; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.9rem; max-width: 21rem; box-shadow: 0 4px 18px #0008; }
+  [hidden] { display: none !important; }
+  @media (max-width: 800px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 62vh auto; height: auto; }
+    aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  }
+</style>
+<div id="stage">
+  <canvas id="c" role="img" aria-label="Tree of every route the search tried. The panel lists the same forks as buttons."></canvas>
+  <canvas id="lit"></canvas>
+  <nav id="trail" aria-label="Forks you opened"></nav>
+  <div id="zoom">
+    <button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button>
+  </div>
+</div>
+<aside>
+  <h1>Every route the search tried</h1>
+  <p id="intro"></p>
+  <p>Scroll to zoom and drag to move. Click a branch to open its next fork in the center.</p>
+  <div class="key">
+    <span><i style="background: var(--maxed)"></i>Can max every link</span>
+    <span><i style="background: var(--short)"></i>Falls short</span>
+    <span><i style="background: #fff; box-shadow: 0 0 6px #fff"></i>Final plan</span>
+    <span>Dots end the gold routes</span>
+    <span><i style="background: var(--link)"></i>Chose a link</span>
+    <span><i style="background: var(--stat)"></i>Chose stats</span>
+    <span><i style="background: var(--tartarus)"></i>Chose Tartarus</span>
+    <span><i style="background: var(--episode)"></i>Chose an episode</span>
+  </div>
+  <p><a href="explore.html">See the same search as a calendar</a></p>
+  <div id="info" aria-live="polite"></div>
+</aside>
+<div id="tip" hidden></div>
+<script type="module">
+  const D = /*DATA*/ null;
+  const $ = (id) => document.getElementById(id);
+  const B = D.branches, SLOTS = D.dates.length * 2;
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
+  const C = Object.fromEntries(['bg', 'ink', 'soft', 'line', 'maxed', 'short', 'link', 'stat', 'tartarus', 'episode', 'none'].map((k) => [k, css(k)]));
+  const num = (n) => n.toLocaleString('en-US');
+  const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
+  const fmt = (d, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(d + 'T00:00Z'));
+  const short = (d) => fmt(d, { month: 'short', day: 'numeric' });
+  const when = (slot) => `${short(D.dates[slot >> 1])}, ${slot & 1 ? 'evening' : 'daytime'}`;
+  const pick = (b, slot) => D.choices[b.picks.charCodeAt(slot - b.from) - 256];
+
+  // ---- Tree: children, ends, and a share of the circle for each branch ----
+  B.forEach((b, i) => {
+    b.id = i; b.to = b.from + b.picks.length; b.kids = []; b.leaves = b.leaf ? 1 : 0;
+    b.short = D.routes[b.best].short.reduce((n, [, r]) => n + 10 - r, 0);
+    b.plan = false;
+    if (b.parent >= 0) B[b.parent].kids.push(b);
+  });
+  for (let i = B.length - 1; i > 0; i--) B[B[i].parent].leaves += B[i].leaves;
+  const planLeaf = B.find((b) => b.leaf && b.best === D.plan);
+  const line = (b) => { const out = []; for (; b; b = B[b.parent]) out.push(b); return out.reverse(); };
+  for (const b of line(planLeaf)) b.plan = true;
+  B[0].x0 = 0; B[0].x1 = 1;
+  for (const b of B) {
+    // The biggest branch goes in the middle, so limbs run fairly straight.
+    const order = [];
+    [...b.kids].sort((p, q) => q.leaves - p.leaves).forEach((k, i) => (i % 2 ? order.push(k) : order.unshift(k)));
+    let x = b.x0;
+    for (const k of order) { k.x0 = x; x += ((b.x1 - b.x0) * k.leaves) / b.leaves; k.x1 = x; }
+  }
+
+  // ---- View: which fork is in the center (x0, x1, t0), then zoom and pan ----
+  let focus = B[0], stack = [B[0]], chosen;
+  /** How far out each slot sits, from 0 to 1. Days with more forks get more room, so branches can spread. */
+  function spread(b) {
+    const t0 = b === B[0] ? 0 : b.to, forks = new Float64Array(SLOTS + 1), out = new Float64Array(SLOTS + 1);
+    for (const f of B) if (!f.leaf && f.x0 >= b.x0 - 1e-9 && f.x1 <= b.x1 + 1e-9 && f.to >= t0) forks[f.to]++;
+    const all = forks.reduce((n, x) => n + x, 0) || 1;
+    let n = 0;
+    for (let t = 0; t <= SLOTS; t++) {
+      n += forks[t];
+      const time = Math.max(0, (t - t0) / (SLOTS - t0));
+      out[t] = t <= t0 ? 0 : 0.68 * Math.pow(n / all, 0.6) * Math.min(1, (t - t0) / 6) + 0.32 * Math.pow(time, 0.7);
+    }
+    return out;
+  }
+  const aim = (b) => ({ x0: b.x0, x1: b.x1, t0: b === B[0] ? 0 : b.to, map: spread(b) });
+  let view = { ...aim(focus), k: 1, px: 0, py: 0 };
+  let W = 0, H = 0, R = 0, shapes = [], hover, queued = false, moving = 0;
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const radius = (t) => { const i = clamp(Math.floor(t), 0, SLOTS - 1); return view.map[i] + (view.map[i + 1] - view.map[i]) * (t - i); };
+  /** The slot at a given radius. */
+  const slotAt = (r) => { let a = 0, b = SLOTS; while (b - a > 1) { const m = (a + b) >> 1; view.map[m] <= r ? (a = m) : (b = m); } return a; };
+  const turn = (b) => clamp(((b.x0 + b.x1) / 2 - view.x0) / (view.x1 - view.x0)) * Math.PI * 2 - Math.PI / 2;
+  const inside = (b) => b.x0 >= view.x0 - 1e-9 && b.x1 <= view.x1 + 1e-9 && b.to > view.t0;
+
+  /** How far along the angle change is, a given number of slots into a branch. */
+  const bend = (b, t) => { const u = clamp((t - b.from) / Math.min(b.to - b.from, 44)); return u * u * (3 - 2 * u); };
+  /** A point on a branch on a circle of radius 1. */
+  function at(b, t) {
+    const a1 = turn(b), a0 = b.parent >= 0 ? turn(B[b.parent]) : a1;
+    const a = a0 + (a1 - a0) * bend(b, t), r = radius(t);
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  }
+  function layout() {
+    shapes = [];
+    for (const b of B) {
+      if (!inside(b) || b.to === b.from) continue;
+      const pts = [], curve = Math.min(b.to, b.from + 44), n = Math.max(4, Math.min(22, curve - b.from));
+      for (let i = 0; i <= n; i++) pts.push(at(b, b.from + ((curve - b.from) * i) / n));
+      if (b.to > curve) pts.push(at(b, b.to));
+      let l = 9, r = -9, t = 9, d = -9;
+      for (const [x, y] of pts) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); d = Math.max(d, y); }
+      shapes.push({ b, pts, l, r, t, d });
+    }
+  }
+  const sx = (x) => W / 2 + view.px + x * R * view.k, sy = (y) => H / 2 + view.py + y * R * view.k;
+  const thick = (b) => Math.max(0.7, 0.55 * Math.sqrt(b.tries * (B[0].tries ? 900 / B[0].tries : 1))) * Math.pow(view.k, 0.3);
+
+  const canvas = $('c'), g = canvas.getContext('2d');
+  function trace(pts) { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(sx(x), sy(y)) : g.moveTo(sx(x), sy(y)))); }
+  function stroke(pts, color, width, alpha) { trace(pts); g.strokeStyle = color; g.lineWidth = width; g.globalAlpha = alpha; g.stroke(); }
+
+  function draw() {
+    queued = false;
+    const dpr = devicePixelRatio || 1;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    g.lineCap = g.lineJoin = 'round';
+    const font = (px, w = 400) => { g.font = `${w} ${px}px system-ui, "Segoe UI", sans-serif`; };
+
+    // Month rings
+    const rings = [];
+    D.dates.forEach((d, i) => {
+      if (!d.endsWith('-01') || i * 2 <= view.t0) return;
+      const r = radius(i * 2) * R * view.k;
+      g.beginPath(); g.arc(sx(0), sy(0), r, 0, 7); g.strokeStyle = C.line; g.lineWidth = 1; g.globalAlpha = 0.8; g.stroke();
+      rings.push([fmt(d, { month: 'short' }), r]);
+    });
+
+    const visible = shapes.filter((s) => sx(s.r) > -20 && sx(s.l) < W + 20 && sy(s.d) > -20 && sy(s.t) < H + 20);
+    // Worst first, so the good routes end up on top
+    visible.sort((p, q) => q.b.short - p.b.short);
+    g.globalCompositeOperation = 'lighter';
+    if (!moving) for (const { b, pts } of visible) if (!b.short && !b.leaf) stroke(pts, C.maxed, thick(b) * 3.5 + 3, 0.06);
+    g.globalCompositeOperation = 'source-over';
+    // The last stretch of a route never forks, so it's faint until there's room for it
+    const room = (b) => ((b.x1 - b.x0) / (view.x1 - view.x0)) * Math.PI * 2 * R * view.k;
+    for (const { b, pts } of visible) {
+      const strength = b.short ? Math.max(0.35, 0.8 - b.short * 0.06) : 0.95;
+      stroke(pts, b.short ? C.short : C.maxed, thick(b), strength * (b.leaf ? clamp(room(b) / 14, 0.2, 0.75) : 1));
+    }
+    for (const { b, pts } of visible) {
+      if (!b.leaf || b.short) continue;
+      const [x, y] = pts.at(-1), size = clamp(room(b) / 5, 1.1, 3);
+      g.fillStyle = C.maxed;
+      g.globalAlpha = 0.14; g.beginPath(); g.arc(sx(x), sy(y), size * 3, 0, 7); g.fill();
+      g.globalAlpha = 1; g.beginPath(); g.arc(sx(x), sy(y), size, 0, 7); g.fill();
+    }
+
+    // The start of each branch wears the color of the choice that made it, once it's big enough to see
+    for (const { b, pts } of visible) {
+      if (b.parent < 0) continue;
+      const [x0, y0] = at(b, b.from), [x1, y1] = at(b, Math.min(b.to, b.from + 12));
+      const len = Math.hypot(x1 - x0, y1 - y0) * R * view.k;
+      if (len < 9) continue;
+      const part = []; const end = Math.min(b.to, b.from + 12 * clamp(60 / len, 0.1, 1));
+      for (let i = 0; i <= 8; i++) part.push(at(b, b.from + ((end - b.from) * i) / 8));
+      stroke(part, C[pick(b, b.from).group], thick(b) + 0.8, clamp((len - 9) / 14));
+    }
+
+    const path = visible.filter((s) => s.b.plan);
+    for (const { pts } of path) { stroke(pts, '#fff', 11, 0.1); stroke(pts, '#fff', 6, 0.16); }
+    for (const { b, pts } of path) stroke(pts, '#fff', clamp(thick(b) * 0.4, 2, 4), 1);
+    const crowded = focus.leaves > 400 && view.k < 1.8;
+
+    // Day dots, when there's room between days
+    for (const { b } of crowded || moving ? [] : visible) {
+      if (room(b) * radius(b.to) < 12) continue;
+      const [x0, y0] = at(b, b.to), [x1, y1] = at(b, Math.max(b.from, b.to - 2));
+      if (Math.hypot(x1 - x0, y1 - y0) * R * view.k < 13) continue;
+      for (let t = b.from; t < b.to; t++) {
+        if (t & 1 && t !== b.from) continue;
+        const [x, y] = at(b, t), X = sx(x), Y = sy(y);
+        if (X < 0 || X > W || Y < 0 || Y > H) continue;
+        g.globalAlpha = 1; g.fillStyle = C[pick(b, t).group]; g.beginPath(); g.arc(X, Y, 3, 0, 7); g.fill();
+        g.lineWidth = 1.5; g.strokeStyle = C.bg; g.stroke();
+      }
+    }
+
+    // Labels: biggest first, skipping any that would overlap
+    const taken = [];
+    function label(text, x, y, color, px, weight) {
+      font(px, weight);
+      const w = g.measureText(text).width, box = [x - 4, y - px, x + w + 4, y + 5];
+      if (box[0] < 2 || box[2] > W - 2 || box[1] < 52 || box[3] > H - 2) return;
+      if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) return;
+      taken.push(box);
+      g.globalAlpha = 0.8; g.fillStyle = C.bg; g.beginPath(); g.roundRect(box[0], box[1], w + 8, px + 5, 4); g.fill();
+      g.globalAlpha = 1; g.fillStyle = color; g.fillText(text, x, y);
+    }
+    if (!moving) {
+      for (const [name, r] of rings) {
+        // Wherever the ring crosses the view, along whichever diagonal is on screen
+        for (const a of [-0.78, -2.36, 0.78, 2.36]) {
+          const x = sx(0) + Math.cos(a) * r, y = sy(0) + Math.sin(a) * r;
+          if (x > 10 && x < W - 50 && y > 60 && y < H - 50) { label(name, x + 3, y, C.soft, 12, 400); break; }
+        }
+      }
+      const roomy = visible.filter(({ b }) => {
+        if (b.parent < 0 || crowded) return false;
+        const mid = radius(Math.min(b.to, b.from + 8)) * R * view.k;
+        const gap = ((b.x1 - b.x0) / (view.x1 - view.x0)) * Math.PI * 2 * mid;
+        return gap > 15 || B[b.parent] === focus;
+      });
+      roomy.sort((p, q) => (B[q.b.parent] === focus) - (B[p.b.parent] === focus) || q.b.plan - p.b.plan || q.b.tries - p.b.tries);
+      for (const { b } of roomy.slice(0, 400)) {
+        const [x, y] = at(b, Math.min(b.to, b.from + 8));
+        label(pick(b, b.from).name, sx(x) + 6, sy(y) + 4, b.short ? C.soft : C.ink, 12.5, b.plan ? 650 : 450);
+      }
+      // Names for plain days, only when zoomed far in
+      for (const { b } of crowded ? [] : visible) {
+        const [x0, y0] = at(b, b.to), [x1, y1] = at(b, Math.max(b.from, b.to - 1));
+        if (Math.hypot(x1 - x0, y1 - y0) * R * view.k < 24 || room(b) * radius(b.to) < 40) continue;
+        for (let t = b.from + 1; t < b.to; t++) {
+          const [x, y] = at(b, t), X = sx(x), Y = sy(y);
+          if (X > 0 && X < W && Y > 0 && Y < H) label(pick(b, t).name, X + 8, Y + 4, C.soft, 11.5, 400);
+        }
+      }
+    }
+    g.globalAlpha = 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(sx(0), sy(0), 5, 0, 7); g.fill();
+    drawLit();
+  }
+
+  /** The route under the pointer, or the one chosen. It has its own layer so hovering doesn't redraw the tree. */
+  const top = $('lit').getContext('2d');
+  function drawLit() {
+    const dpr = devicePixelRatio || 1, lit = hover?.b ?? chosen;
+    top.setTransform(dpr, 0, 0, dpr, 0, 0); top.clearRect(0, 0, W, H);
+    if (!lit) return;
+    const on = new Set(line(lit));
+    top.strokeStyle = css('accent'); top.lineWidth = 2.5; top.lineCap = top.lineJoin = 'round';
+    for (const { b, pts } of shapes) {
+      if (!on.has(b)) continue;
+      top.beginPath(); pts.forEach(([x, y], i) => (i ? top.lineTo(sx(x), sy(y)) : top.moveTo(sx(x), sy(y)))); top.stroke();
+    }
+  }
+  const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+
+  // ---- Words ----
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  function outcome(i) {
+    const r = D.routes[i];
+    const more = [r.episodes && `${plural(r.episodes, 'Linked Episode')} missed`, r.christmas === false && 'no Christmas date'].filter(Boolean);
+    const text = r.short.length
+      ? `misses ${r.short.map(([n, k]) => `${n} (rank ${k})`).slice(0, 3).join(', ')}${r.short.length > 3 ? ` and ${r.short.length - 3} more` : ''}`
+      : `maxes every link${r.done ? ` by ${short(r.done)}` : ''}`;
+    return [text, ...more].join(', ');
+  }
+  const share = (b) => !b.tries ? 'the starting plan, never beaten' : b.leaf ? plural(b.tries, 'attempt') : `${plural(b.tries, 'attempt')}, ${Math.round((b.maxed / b.tries) * 100)}% max every link`;
+  function option(k) {
+    const o = el('button', { className: 'option', onclick: () => open(k) },
+      el('b', { textContent: pick(k, k.from).name + (k.plan ? ' (final plan)' : '') }),
+      el('small', { textContent: share(k) }),
+      el('small', { className: k.short ? '' : 'gold', textContent: `Best route ${outcome(k.best)}` }));
+    o.style.borderLeftColor = C[pick(k, k.from).group];
+    return o;
+  }
+  function showInfo() {
+    const info = $('info');
+    if (chosen) {
+      const all = line(chosen), r = D.routes[chosen.best];
+      const at = (t) => pick(all.find((b) => t >= b.from && t < b.to), t).name;
+      info.replaceChildren(el('h2', { textContent: chosen.plan ? 'The final plan' : 'One full route' }),
+        el('p', { className: r.short.length ? '' : 'gold', textContent: `It ${outcome(chosen.best)}. Score ${r.score}.` }),
+        el('button', { textContent: 'Back to the fork', onclick: () => { chosen = undefined; showInfo(); redraw(); } }),
+        el('ol', {}, ...D.dates.map((d, i) => el('li', {}, el('time', { textContent: short(d) }), el('div', {}, el('div', { textContent: at(i * 2) }), el('div', { textContent: at(i * 2 + 1) }))))));
+      return;
+    }
+    info.replaceChildren(el('h2', { textContent: `Fork on ${when(focus.to)}` }),
+      el('p', { textContent: `${plural(focus.leaves, 'route')} from here. Pick a way to go:` }),
+      ...[...focus.kids].sort((a, b) => b.tries - a.tries).map(option),
+      el('p', { textContent: 'Routes that split here may differ later too, so this fork isn\'t the only reason for how they end.' }));
+  }
+  function showTrail() {
+    $('trail').replaceChildren(...stack.flatMap((b, i) => {
+      const t = el('button', { textContent: i ? `${short(D.dates[b.to >> 1])}: after ${pick(b, b.from).name}` : 'Whole tree', onclick: () => go(b) });
+      if (b === focus) t.setAttribute('aria-current', 'true');
+      return i ? ['›', t] : [t];
+    }));
+  }
+
+  // ---- Moving around ----
+  function glide(to, ms = 750) {
+    const from = { ...view }, t0 = performance.now(), me = ++glide.n;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+    moving = 1;
+    const tick = (now) => {
+      if (me !== glide.n) return;
+      const u = ms ? clamp((now - t0) / ms) : 1, e = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
+      for (const k in to) view[k] = k === 'map' ? to.map.map((x, i) => from.map[i] + (x - from.map[i]) * e) : from[k] + (to[k] - from[k]) * e;
+      if (u === 1) { moving = 0; Object.assign(view, to); }
+      layout(); draw();
+      if (u < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  glide.n = 0;
+  function go(b) {
+    focus = b; chosen = undefined; hover = undefined;
+    stack = [...stack.filter((s) => s !== b && s.to <= b.from && line(b).includes(s)), b];
+    showTrail(); showInfo(); glide({ ...aim(b), k: 1, px: 0, py: 0 });
+  }
+  function open(b) {
+    if (!b.leaf) return go(b);
+    chosen = b; showInfo(); redraw();
+  }
+  function zoom(by, x = W / 2, y = H / 2) {
+    glide.n++; moving = 0;
+    const k = clamp(view.k * by, 0.6, 80), f = k / view.k;
+    view.px = (x - W / 2) * (1 - f) + view.px * f; view.py = (y - H / 2) * (1 - f) + view.py * f; view.k = k;
+    if (view.t0 !== (focus === B[0] ? 0 : focus.to)) { Object.assign(view, aim(focus)); layout(); }
+    redraw();
+  }
+
+  /** The branch and slot nearest the pointer, or nothing if none is close. */
+  function find(x, y) {
+    let best = 12, hit;
+    for (const s of shapes) {
+      if (sx(s.r) < x - 12 || sx(s.l) > x + 12 || sy(s.d) < y - 12 || sy(s.t) > y + 12) continue;
+      for (let i = 1; i < s.pts.length; i++) {
+        const ax = sx(s.pts[i - 1][0]), ay = sy(s.pts[i - 1][1]), dx = sx(s.pts[i][0]) - ax, dy = sy(s.pts[i][1]) - ay;
+        const u = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1));
+        const d = Math.hypot(x - ax - dx * u, y - ay - dy * u) - Math.min(4, thick(s.b) / 2);
+        if (d < best) { best = d; hit = s.b; }
+      }
+    }
+    if (!hit) return;
+    const r = Math.hypot(x - sx(0), y - sy(0)) / (R * view.k);
+    const t = slotAt(r);
+    const [ex, ey] = at(hit, hit.to);
+    return { b: hit, slot: clamp(Math.floor(t), hit.from, hit.to - 1), fork: !hit.leaf && Math.hypot(x - sx(ex), y - sy(ey)) < 9 };
+  }
+  function showTip(x, y) {
+    const tip = $('tip');
+    tip.hidden = !hover;
+    if (!hover) return;
+    const { b, slot, fork } = hover;
+    if (fork) {
+      const kids = [...b.kids].sort((p, q) => q.tries - p.tries);
+      tip.replaceChildren(el('b', { textContent: `Fork on ${when(b.to)}` }),
+        ...kids.slice(0, 5).map((k) => el('small', { className: k.short ? '' : 'gold', textContent: `${pick(k, k.from).name}: ${share(k)}` })),
+        ...(kids.length > 5 ? [el('small', { textContent: `and ${kids.length - 5} more` })] : []));
+    } else {
+      const d = slot >> 1, day = [d * 2, d * 2 + 1].filter((t) => t >= b.from && t < b.to).map((t) => pick(b, t).name);
+      tip.replaceChildren(el('b', { textContent: `${short(D.dates[d])}: ${day.join(', then ')}` }),
+        ...(b.parent >= 0 ? [el('small', { textContent: `Split off on ${when(b.from)} with ${pick(b, b.from).name}` })] : []),
+        el('small', { textContent: share(b) }),
+        el('small', { className: b.short ? '' : 'gold', textContent: `${b.leaf ? 'This' : 'Best'} route ${outcome(b.best)}` }));
+    }
+    tip.style.left = Math.min(x + 16, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.min(y + 16, innerHeight - tip.offsetHeight - 8) + 'px';
+  }
+
+  const pointers = new Map();
+  let dragged = 0;
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size === 1) dragged = 0;
+  };
+  canvas.onpointermove = (e) => {
+    const was = pointers.get(e.pointerId), now = [e.offsetX, e.offsetY];
+    if (!was) {
+      if (moving) return;
+      hover = find(...now); canvas.classList.toggle('over', !!hover); showTip(e.clientX, e.clientY); return drawLit();
+    }
+    const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
+    pointers.set(e.pointerId, now);
+    dragged += Math.hypot(now[0] - was[0], now[1] - was[1]);
+    if (other) return zoom(Math.hypot(now[0] - other[0], now[1] - other[1]) / (Math.hypot(was[0] - other[0], was[1] - other[1]) || 1), ...other);
+    if (dragged < 5 || moving) return;
+    canvas.classList.add('drag'); hover = undefined; $('tip').hidden = true;
+    view.px += now[0] - was[0]; view.py += now[1] - was[1]; redraw();
+  };
+  canvas.onpointerup = canvas.onpointercancel = (e) => {
+    pointers.delete(e.pointerId); canvas.classList.remove('drag');
+    if (e.type === 'pointerup' && dragged < 5 && !moving) { const hit = find(e.offsetX, e.offsetY); $('tip').hidden = true; if (hit) open(hit.b); }
+  };
+  canvas.onpointerleave = () => { hover = undefined; $('tip').hidden = true; drawLit(); };
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); $('tip').hidden = true; zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0016)), e.offsetX, e.offsetY); }, { passive: false });
+  $('in').onclick = () => zoom(1.6);
+  $('out').onclick = () => zoom(1 / 1.6);
+  $('fit').onclick = () => glide({ ...aim(focus), k: 1, px: 0, py: 0 }, 400);
+
+  function size() {
+    W = $('stage').clientWidth; H = $('stage').clientHeight; R = Math.min(W, H) / 2 - 34;
+    const dpr = devicePixelRatio || 1;
+    for (const c of [canvas, $('lit')]) { c.width = W * dpr; c.height = H * dpr; }
+    layout(); draw();
+  }
+  const good = D.routes.filter((r) => !r.short.length).length;
+  $('intro').textContent = `It starts in the center on ${fmt(D.dates[0], { month: 'long', day: 'numeric' })} and grows outward to ${fmt(D.dates.at(-1), { month: 'long', day: 'numeric' })}. ${num(D.attempts)} attempts made ${num(D.routes.length)} different routes, and ${num(good)} of them max every link. Thicker branches had more attempts, and rings mark the start of each month.`;
+  onresize = size;
+  showTrail(); showInfo(); size();
+  /*TEST*/
+</script>
+</html>

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>What the search tried</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f7f8; --panel: #fff; --ink: #10262e; --soft: #4d656e; --line: #cfdbdf; --accent: #00687f;
+    --link: #257de0; --stat: #f47230; --tartarus: #00b894; --episode: #6a4ce2; --none: #c3ced2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c181d; --panel: #13242b; --ink: #e4eff2; --soft: #9db4bc; --line: #294048; --accent: #5cc9e0;
+      --link: #338ced; --stat: #e76624; --tartarus: #00a888; --episode: #9887ef; --none: #3d535b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, 'Segoe UI', sans-serif; }
+  main { max-width: 94rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; display: grid; gap: 1rem; }
+  main > * { min-width: 0; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 0.3rem; letter-spacing: -0.02em; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  p { margin: 0; color: var(--soft); max-width: 52rem; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; }
+  .controls, .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; align-items: center; }
+  .controls label { display: flex; gap: 0.5rem; align-items: center; }
+  #step { width: min(24rem, 60vw); accent-color: var(--accent); }
+  #where { min-width: 13rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  button, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0.35rem 0.7rem; }
+  button { cursor: pointer; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .legend { font-size: 0.9rem; color: var(--soft); margin: 0.6rem 0; }
+  .legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; margin-right: 0.4rem; vertical-align: -0.08rem; }
+  .scroll { overflow-x: auto; }
+  canvas { display: block; }
+  #map { cursor: pointer; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0.6rem 2.5rem; margin-top: 0.6rem; }
+  .cols h3 { font-size: 0.95rem; margin: 0 0 0.3rem; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 3rem; gap: 0.7rem; align-items: center; font-size: 0.92rem; padding: 0.12rem 0; }
+  .row b { font-weight: 650; }
+  .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 0.6rem; border-radius: 0 4px 4px 0; min-width: 2px; }
+  #tip { position: fixed; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.86rem; max-width: 20rem; box-shadow: 0 4px 16px #0003; }
+  #tip div { color: var(--soft); }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <header>
+    <h1>What the search tried</h1>
+    <p id="intro"></p>
+    <p><a href="tree.html">See the same search as a tree of routes</a></p>
+  </header>
+  <div class="panel controls">
+    <button id="play">Play</button>
+    <label>Search progress <input id="step" type="range" min="0" value="0" /></label>
+    <span id="where" aria-live="polite"></span>
+    <label>Highlight <select id="pick"><option value="">everything</option></select></label>
+  </div>
+  <section class="panel">
+    <h2>Each column is one day</h2>
+    <p>
+      Solid color is how often the search picked what ended up in the final plan. Faded color above it is
+      everything else it tried. Full solid columns are days it never changed. Click a day for names.
+    </p>
+    <div class="legend" id="legend"></div>
+    <div class="scroll"><canvas id="map" tabindex="0" role="img" aria-label="Choices tried on each day. Use the left and right arrow keys to change the day shown below."></canvas></div>
+  </section>
+  <section class="panel">
+    <h2 id="dayname"></h2>
+    <div class="cols" id="detail"></div>
+  </section>
+  <section class="panel">
+    <h2>How good each attempt was</h2>
+    <p id="scorenote"></p>
+    <canvas id="scores" role="img" aria-label="Score of each attempt in order, with the best so far"></canvas>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script type="module">
+  const D = /*DATA*/ null;
+  const $ = (id) => document.getElementById(id);
+  const DAYS = D.dates.length, STEPS = D.counts.length, TOTAL = D.scores.length;
+  const GROUPS = { link: 'Social links', stat: 'Raising stats', tartarus: 'Tartarus', episode: 'Linked Episodes and dates', none: 'Story or free' };
+  const ORDER = Object.keys(GROUPS);
+  const color = (name) => getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
+  const fmt = (d, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(new Date(d + 'T00:00Z'));
+  const long = (d) => fmt(d, { weekday: 'long', month: 'long', day: 'numeric' });
+  const percent = (x) => (x > 0 && x < 0.01 ? '<1%' : x < 1 && x > 0.99 ? '>99%' : Math.round(x * 100) + '%');
+
+  let step = STEPS; // STEPS means the whole search
+  let day = 0;
+  let wanted = '';
+  let timer;
+
+  /** For the steps shown: each slot's choices as [choice, share], final plan first, then by group and size. */
+  function tally() {
+    const steps = step === STEPS ? D.counts.map((_, i) => i) : [step];
+    const total = steps.reduce((n, i) => n + D.sizes[i], 0) || 1;
+    return D.plan.map((plan, slot) => {
+      const n = new Map();
+      for (const i of steps) {
+        const c = D.counts[i][slot];
+        for (let k = 0; k < c.length; k += 2) n.set(c[k], (n.get(c[k]) ?? 0) + c[k + 1]);
+      }
+      const rank = (id) => (id === plan ? -1 : ORDER.indexOf(D.choices[id].group));
+      return [...n].map(([id, x]) => [id, x / total]).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]);
+    });
+  }
+  let shares = tally();
+
+  function canvas(el, w, h) {
+    const r = devicePixelRatio || 1;
+    el.width = Math.round(w * r); el.height = Math.round(h * r);
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    const g = el.getContext('2d');
+    g.scale(r, r);
+    g.font = '13px system-ui, "Segoe UI", sans-serif';
+    return g;
+  }
+
+  const LEFT = 68, TOP = 24, ROW = 150, GAP = 22;
+  let colW = 5;
+  function drawMap() {
+    colW = Math.max(4, Math.floor(((($('map').parentElement.clientWidth || 1200) - LEFT) / DAYS) * 10) / 10);
+    const g = canvas($('map'), LEFT + colW * DAYS, TOP + ROW * 2 + GAP + 6);
+    const c = Object.fromEntries(['ink', 'soft', 'line', ...ORDER].map((k) => [k, color(k)]));
+    g.fillStyle = c.soft;
+    D.dates.forEach((d, i) => {
+      if (i && !d.endsWith('-01')) return;
+      const x = LEFT + i * colW;
+      if (i === 0 && D.dates.findIndex((e, k) => k && e.endsWith('-01')) * colW < 40) return;
+      g.fillStyle = c.soft; g.fillText(fmt(d, { month: 'short' }), x + 3, 14);
+      g.fillStyle = c.line; g.fillRect(x - 0.5, 2, 1, TOP + ROW * 2 + GAP);
+    });
+    for (const row of [0, 1]) {
+      const y0 = TOP + row * (ROW + GAP);
+      g.fillStyle = c.ink; g.fillText(row ? 'Evening' : 'Daytime', 0, y0 + 14);
+      g.fillStyle = c.soft; g.fillText('100%', LEFT - 36, y0 + 32); g.fillText('0%', LEFT - 24, y0 + ROW);
+      for (let i = 0; i < DAYS; i++) {
+        const slot = i * 2 + row;
+        let y = y0 + ROW;
+        for (const [id, share] of shares[slot]) {
+          const h = share * ROW;
+          const { name, group } = D.choices[id];
+          g.globalAlpha = wanted ? (name === wanted ? 1 : 0.1) : id === D.plan[slot] ? 1 : 0.42;
+          g.fillStyle = c[group];
+          y -= h;
+          g.fillRect(LEFT + i * colW, y, colW - 1, Math.max(0.5, h > 4 ? h - 1 : h));
+        }
+        g.globalAlpha = 1;
+      }
+    }
+    g.strokeStyle = c.ink; g.lineWidth = 2;
+    g.strokeRect(LEFT + day * colW - 1.5, TOP - 2, colW + 2, ROW * 2 + GAP + 4);
+  }
+
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  function drawDay() {
+    $('dayname').textContent = long(D.dates[day]);
+    $('detail').replaceChildren(...[0, 1].map((row) => {
+      const slot = day * 2 + row;
+      const list = [...shares[slot]].sort((a, b) => b[1] - a[1]);
+      if (!list.some(([id]) => id === D.plan[slot])) list.push([D.plan[slot], 0]);
+      return el('div', {}, el('h3', { textContent: row ? 'Evening' : 'Daytime' }), ...list.map(([id, share]) => {
+        const { name, group } = D.choices[id];
+        const bar = el('div', { className: 'bar' });
+        bar.style.cssText = `width:${share * 100}%;background:var(--${group})`;
+        const chosen = id === D.plan[slot];
+        return el('div', { className: 'row' }, el(chosen ? 'b' : 'span', { textContent: name + (chosen ? ' (final plan)' : '') }), el('div', {}, bar), el('span', { textContent: percent(share) }));
+      }));
+    }));
+  }
+
+  const sorted = [...D.scores].sort((a, b) => a - b);
+  const top = sorted[TOTAL - 1], low = Math.min(sorted[Math.floor(TOTAL * 0.05)], top - 10);
+  function drawScores() {
+    const w = $('scores').parentElement.clientWidth - 36, h = 190, base = h - 24;
+    const g = canvas($('scores'), w, h);
+    const X = (i) => LEFT + (i / Math.max(1, TOTAL - 1)) * (w - LEFT - 6);
+    const Y = (s) => 10 + ((top - Math.max(low, s)) / (top - low)) * (base - 20);
+    const soft = color('soft'), line = color('line');
+    if (step < STEPS) {
+      const from = D.sizes.slice(0, step).reduce((a, b) => a + b, 0);
+      g.globalAlpha = 0.5; g.fillStyle = line; g.fillRect(X(from), 4, X(from + D.sizes[step]) - X(from), base - 4); g.globalAlpha = 1;
+    }
+    g.fillStyle = soft;
+    g.fillText(Math.round(top), 0, Y(top) + 5); g.fillText(Math.round(low), 0, Y(low) + 4);
+    g.fillText('first attempt', LEFT, h - 6);
+    const end = `attempt ${TOTAL.toLocaleString('en-US')}`; g.fillText(end, w - g.measureText(end).width - 6, h - 6);
+    g.fillStyle = line; g.fillRect(LEFT, base, w - LEFT, 1);
+    for (const ok of [0, 1]) {
+      g.fillStyle = ok ? color('link') : soft; g.globalAlpha = ok ? 0.55 : 0.4;
+      D.scores.forEach((s, i) => { if (D.accepted[i] === ok) g.fillRect(X(i) - 1, Y(s) - 1, 2.5, 2.5); });
+    }
+    g.globalAlpha = 1; g.strokeStyle = color('ink'); g.lineWidth = 2; g.beginPath();
+    let best = -Infinity;
+    D.scores.forEach((s, i) => { if (i) g.lineTo(X(i), Y(best)); best = Math.max(best, s); i ? g.lineTo(X(i), Y(best)) : g.moveTo(X(i), Y(best)); });
+    g.stroke();
+  }
+
+  function update() {
+    shares = tally();
+    $('step').value = step;
+    const from = D.sizes.slice(0, step).reduce((a, b) => a + b, 0);
+    $('where').textContent = step === STEPS ? `whole search, ${TOTAL.toLocaleString('en-US')} attempts` : `attempts ${(from + 1).toLocaleString('en-US')} to ${(from + D.sizes[step]).toLocaleString('en-US')}`;
+    drawMap(); drawDay(); drawScores();
+  }
+  function stop() { clearInterval(timer); timer = undefined; $('play').textContent = 'Play'; }
+
+  const fixed = shares.filter((s) => s.length === 1).length;
+  $('intro').textContent = `One search from ${long(D.dates[0])}: ${TOTAL.toLocaleString('en-US')} full routes, each playing the calendar to the end. ${fixed} of the ${DAYS * 2} time slots came out the same every time.`;
+  $('scorenote').textContent = 'Each dot is one full route. Blue ones were accepted as the next starting point, gray ones were rejected. The line is the best score so far. The lowest 5% sit on the bottom edge.';
+  $('legend').append(...ORDER.map((k) => { const i = el('i'); i.style.background = `var(--${k})`; return el('span', {}, i, GROUPS[k]); }));
+  $('pick').append(...D.choices.filter((c) => c.group !== 'none').map((c) => c.name).sort().map((n) => el('option', { textContent: n, value: n })));
+  $('step').max = STEPS;
+  $('step').oninput = (e) => { stop(); step = +e.target.value; update(); };
+  $('pick').onchange = (e) => { wanted = e.target.value; drawMap(); };
+  $('play').onclick = () => {
+    if (timer) return stop();
+    step = 0; update(); $('play').textContent = 'Pause';
+    timer = setInterval(() => { step++; update(); if (step === STEPS) stop(); }, 250);
+  };
+  const dayAt = (e) => { const i = Math.floor((e.clientX - $('map').getBoundingClientRect().left - LEFT) / colW); return i >= 0 && i < DAYS ? i : -1; };
+  $('map').onclick = (e) => { const i = dayAt(e); if (i >= 0) { day = i; drawMap(); drawDay(); } };
+  $('map').onkeydown = (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by) return;
+    e.preventDefault(); day = Math.min(DAYS - 1, Math.max(0, day + by)); drawMap(); drawDay();
+  };
+  $('map').onmousemove = (e) => {
+    const i = dayAt(e), tip = $('tip');
+    if (i < 0) return void (tip.hidden = true);
+    const row = e.clientY - $('map').getBoundingClientRect().top > TOP + ROW + GAP / 2 ? 1 : 0;
+    const list = [...shares[i * 2 + row]].sort((a, b) => b[1] - a[1]);
+    tip.replaceChildren(el('strong', { textContent: `${fmt(D.dates[i], { weekday: 'short', month: 'short', day: 'numeric' })}, ${row ? 'evening' : 'daytime'}` }),
+      ...list.slice(0, 5).map(([id, s]) => el('div', { textContent: `${percent(s)} ${D.choices[id].name}${id === D.plan[i * 2 + row] ? ' (final plan)' : ''}` })),
+      ...(list.length > 5 ? [el('div', { textContent: `and ${list.length - 5} more` })] : []));
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px';
+  };
+  $('map').onmouseleave = () => { $('tip').hidden = true; };
+  onresize = update;
+  matchMedia('(prefers-color-scheme: dark)').onchange = update;
+  // Start on the day the search disagreed about most.
+  day = D.dates.reduce((b, _, i) => (shares[i * 2].length + shares[i * 2 + 1].length > shares[b * 2].length + shares[b * 2 + 1].length ? i : b), 0);
+  update();
+</script>
+</html>

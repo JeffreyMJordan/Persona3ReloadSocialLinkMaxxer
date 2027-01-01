@@ -681,6 +681,8 @@ export function search(
   ms: number,
   seed = 1,
   onProgress?: (done: number, best: Result) => void,
+  /** Sees every route tried, with its days filled in. Recording them makes the search a little slower. */
+  onAttempt?: (attempt: Result, accepted: boolean) => void,
 ): { result: Result; tried: number } {
   const rand = rng(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
@@ -700,9 +702,11 @@ export function search(
       const key = WEIGHT_KEYS[Math.floor(rand() * WEIGHT_KEYS.length)];
       next[key] *= Math.exp(gauss() * 0.7);
     }
-    const r = run(start, opt, next);
+    const r = run(start, opt, next, !!onAttempt);
     tried++;
-    if (r.score >= cur.score || rand() < Math.exp((r.score - cur.score) / (40 * heat + 0.1))) {
+    const accepted = r.score >= cur.score || rand() < Math.exp((r.score - cur.score) / (40 * heat + 0.1));
+    onAttempt?.(r, accepted);
+    if (accepted) {
       cur = r;
       curW = next;
     }
