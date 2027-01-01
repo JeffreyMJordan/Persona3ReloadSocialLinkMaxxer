@@ -16,6 +16,8 @@ Needs Node 22 or newer.
     npm run build          # writes the website to dist/
     npm run build:single   # also writes one HTML file that opens without a server
     npm run build:cli      # writes the command-line program to dist-cli/p3r-plan
+    npm run explore -- SaveData001.sav --romance empress --episodes ken
+                           # writes the route views for one search to dist-explore/
 
 `dist/` is plain HTML, CSS and unminified JavaScript, one `.js` file per `.ts` file, with no bundler or framework.
 Browsers won't load JavaScript modules straight from disk, so use `npm start` or the single file for local use.
@@ -60,9 +62,14 @@ If the net cafe's stock can't be read, the page asks which software you've used,
 | `src/describe.ts`, `src/modplan.ts` | Wording, and the plan file for the mod |
 | `src/request.ts` | Turns a save and the player's choices into something to solve |
 | `src/worker.ts`, `src/ui.ts` | Background search and the page |
+| `src/explore.ts` | Records the routes a search tries, for the views |
+| `src/views.ts`, `src/tree.html`, `src/calendar.html` | The views of those routes |
 | `cli/p3r-plan.ts` | The command line |
+| `cli/p3r-explore.ts` | Writes the views as files |
 
 Each route comes from a set of priorities: how much each link matters, how early to raise each stat, and so on. The solver plays the whole calendar with those priorities, nudges them, and keeps what works better. How many routes it tries depends on your computer and how much of the year is left. A Steam Deck tries about a thousand in four seconds from late May.
+
+The solver looks for a route that maxes every link and includes every Linked Episode and Christmas Eve date you asked for. If it can't find one, it shows the closest, with a warning, and gives up link ranks before the episodes or date.
 
 ```
               save file (date, stats, links, yen)
@@ -109,6 +116,8 @@ Each route comes from a set of priorities: how much each link matters, how early
 ```
 
 The option scores in the inner box are only examples.
+
+Once there's a plan, two more tabs show what the search tried. **Every route it tried** is a tree that splits wherever routes made different choices. **Choices by day** shows how often each choice was picked on each day. Both show what the search tried, not everything that's possible. Long searches find more routes than the tree can draw smoothly, so it shows about 3,000 of them, spread over the whole search.
 
 A matching Persona gives extra points, but the game won't fuse one above your own level. So the plan only asks for an arcana
 once you should have reached its weakest Persona's level, or if one was in your stock when you saved. Before that, visits count without

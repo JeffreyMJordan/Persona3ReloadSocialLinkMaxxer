@@ -437,3 +437,43 @@ fieldset .note {
   font-size: 0.9rem;
   color: var(--bad);
 }
+
+/* Views of a finished plan */
+#views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+#views button {
+  background: none;
+  color: var(--soft);
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0.5rem 0;
+  margin-bottom: -1px;
+}
+#views button[aria-selected='true'] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+#viewPlan {
+  display: grid;
+  gap: 1.5rem;
+}
+/* The pictures use the whole window, not just the text column. */
+.view {
+  --wide: min(100vw - 2.5rem, 100rem);
+  width: var(--wide);
+  margin-left: calc(50% - var(--wide) / 2);
+}
+.view iframe {
+  display: block;
+  width: 100%;
+  height: max(34rem, 88vh);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.view iframe.calendar {
+  border: 0;
+}

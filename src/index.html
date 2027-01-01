@@ -84,8 +84,8 @@
           <fieldset class="episodes">
             <legend>Linked Episodes to fit in</legend>
             <p>
-              Optional scenes with party members. Tick the ones you want and the plan works around them. Links
-              still come first.
+              Optional scenes with party members. Tick the ones you want and the plan works around them. If
+              not everything fits, link ranks give way first.
             </p>
             <div id="episodes"></div>
           </fieldset>
@@ -99,27 +99,56 @@
 
       <section id="plan" hidden>
         <div id="verdict"></div>
-        <div id="today"></div>
-        <div class="cols">
-          <div>
-            <div class="bar">
-              <h2>Every day</h2>
-              <span class="downloads"
-                ><button id="mod" type="button" class="quiet">Download for the game mod</button>
-                <button id="json" type="button" class="quiet">Download JSON</button></span
-              >
+        <div id="views" role="tablist" aria-label="Views of this plan">
+          <button id="tabPlan" type="button" role="tab" aria-controls="viewPlan" aria-selected="true">
+            Day by day
+          </button>
+          <button
+            id="tabTree"
+            type="button"
+            role="tab"
+            aria-controls="viewTree"
+            aria-selected="false"
+            data-view="tree"
+          >
+            Every route it tried
+          </button>
+          <button
+            id="tabCalendar"
+            type="button"
+            role="tab"
+            aria-controls="viewCalendar"
+            aria-selected="false"
+            data-view="calendar"
+          >
+            Choices by day
+          </button>
+        </div>
+        <div id="viewTree" class="view" role="tabpanel" aria-labelledby="tabTree" hidden></div>
+        <div id="viewCalendar" class="view" role="tabpanel" aria-labelledby="tabCalendar" hidden></div>
+        <div id="viewPlan" role="tabpanel" aria-labelledby="tabPlan">
+          <div id="today"></div>
+          <div class="cols">
+            <div>
+              <div class="bar">
+                <h2>Every day</h2>
+                <span class="downloads"
+                  ><button id="mod" type="button" class="quiet">Download for the game mod</button>
+                  <button id="json" type="button" class="quiet">Download JSON</button></span
+                >
+              </div>
+              <div id="days"></div>
             </div>
-            <div id="days"></div>
+            <aside>
+              <h2>Links finish on</h2>
+              <ol id="finish"></ol>
+              <div id="personaPlan" hidden>
+                <h2>Personas to have by</h2>
+                <ol id="fuse"></ol>
+                <p id="levels" class="note"></p>
+              </div>
+            </aside>
           </div>
-          <aside>
-            <h2>Links finish on</h2>
-            <ol id="finish"></ol>
-            <div id="personaPlan" hidden>
-              <h2>Personas to have by</h2>
-              <ol id="fuse"></ol>
-              <p id="levels" class="note"></p>
-            </div>
-          </aside>
         </div>
       </section>
     </main>
